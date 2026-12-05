@@ -1,0 +1,62 @@
+NEXORA PC — TELEPORTE ENTRE PLACES E PERSISTENCIA DA FICHA
+
+O QUE FOI ALTERADO
+- Shift + 1 a Shift + 7 escolhe diretamente a place de destino.
+- Todos os jogadores presentes no servidor na hora do comando entram na tentativa, inclusive o Mestre. Nao inclui jogadores de outros servidores nem quem entrar depois.
+- IDs encontrados no arquivo original:
+  Place 1: 128376219359121
+  Place 2: 89461016633602
+- Places 3 a 7: ainda sem IDs; preencha TeleportConfig. O comando para um destino sem ID exibe aviso e nao teleporta.
+- Teleporte para a propria place e ignorado.
+- Por padrao cria um servidor reservado para manter o grupo no mesmo destino (ate 50 jogadores por tentativa).
+- A ficha continua no DataStore original OrdemFichas_v2, chave ficha_USERID: nao foi criada uma ficha separada por place.
+- Antes do teleporte, bloqueia alteracoes na ficha, salva e aguarda confirmacao das gravacoes. Se o carregamento/salvamento falhar ou exceder o tempo de espera, cancela a tentativa.
+- O destino consulta os dados sem cache. O papel Mestre/Player tambem e salvo por jogador e restaurado no servidor.
+- Fichas e permissoes NAO sao enviadas em TeleportData.
+- Shift + 1/2 nao muda mais a aparencia do token por acidente. As teclas 1/2 sem Shift continuam funcionando.
+
+INSTALACAO — REPITA NAS SETE PLACES
+Os arquivos .txt contem codigo para copiar no Studio; nao basta colocar o ZIP no jogo.
+1. Em ServerScriptService, substitua o conteudo dos Scripts FichaServer e TokenServer pelas versoes deste pacote. Nao mantenha duplicatas.
+2. Em StarterPlayer > StarterPlayerScripts, substitua o LocalScript TokenGui.
+3. Em ReplicatedStorage, crie um ModuleScript chamado TeleportConfig e cole TeleportConfig.txt. Use exatamente esse nome.
+4. Em ServerScriptService, crie um Script chamado TeleportServer e cole TeleportServer.txt.
+5. Em StarterPlayer > StarterPlayerScripts, crie um LocalScript chamado TeleportGui e cole TeleportGui.txt.
+6. Mantenha FichaRegras e os outros componentes do pacote nos locais indicados nos cabecalhos originais.
+7. Em TeleportConfig, preencha os PlaceIds de 3 a 7. Coloque o MESMO conjunto de IDs em todas as places.
+8. Publique todas as places como partes da MESMA experiencia. DataStores nao sao compartilhados automaticamente entre experiencias diferentes.
+9. Para testar DataStore no Studio, habilite Game Settings > Security > Enable Studio Access to API Services. Cuidado: testes podem alterar os dados reais; prefira uma experiencia de teste.
+10. Para testar o teleporte, entre na experiencia publicada pelo aplicativo Roblox. TeleportService nao funciona no playtest do Studio.
+
+PERMISSAO DO MESTRE — IMPORTANTE
+O pacote original permite escolher Mestre na primeira entrada. O padrao mantem esse comportamento: apenas quem tem esse papel pode solicitar teleporte, com validacao no servidor, mas isso NAO equivale a uma lista segura de administradores.
+Para limitar o teleporte a pessoas especificas:
+- Defina SomenteLista = true em TeleportConfig.
+- Adicione os UserIds permitidos: por exemplo, [SEU_USERID_NUMERICO] = true, trocando o marcador pelo numero real.
+- Nao use nomes de usuario nem PlaceIds nessa lista.
+Essa lista restringe o teleporte, nao refaz todas as permissoes do sistema original de fichas/tokens.
+Se a restauracao do papel falhar, nova escolha fica bloqueada para nao perder a ficha. Verifique o Output e reconecte apos resolver o acesso ao DataStore.
+
+FALHAS E LIMITES
+- As APIs do Roblox podem falhar. O pacote nao promete teleporte atomico: alguns jogadores podem sair e outros falhar. Quem ficar recebe aviso e tem a ficha salva. Aguarde a liberacao (ate 60 segundos) antes de tentar de novo.
+- Uma nova tentativa com servidor reservado pode criar outro servidor; nao e uma reconexao automatica ao grupo que ja saiu.
+- A persistencia pressupoe os scripts atualizados instalados em todas as places. Nao misture servidores com versoes antigas e novas ao validar a troca.
+- Os outros sistemas originais (tabuleiro, pistas, clima e combates) mantem suas estruturas de dados. Nao foi feita uma separacao de tabuleiros por place nem uma migracao geral de todo o pacote.
+- O DataStore da ficha foi preservado, com gravacoes serializadas e novas tentativas. Nao foi implementado um sistema completo de bloqueio de sessao para duas sessoes simultaneas da mesma conta.
+
+CHECKLIST DE TESTE NO ROBLOX
+1. Entre com um Mestre e dois Players na place 1. Aguarde carregamento das fichas.
+2. Edite nome, atributos, pericias, itens, rituais e barras; confirme que as alteracoes aparecem antes de usar o atalho.
+3. Use Shift + 2. Confirme chegada do grupo ao mesmo servidor da place 2 e compare as fichas campo a campo.
+4. Use Shift + 1 para voltar e verifique novamente.
+5. Preencha IDs 3 a 7 e repita para cada destino.
+6. Confira que um Player nao consegue teleportar o grupo.
+7. Confira que 1/2 sem Shift altera tokens, mas Shift + 1/2 nao altera sua aparencia.
+8. Confira os avisos para destino nao configurado, propria place e erro de acesso ao DataStore.
+9. Se quiser restringir a administradores, teste SomenteLista com uma conta permitida e outra nao permitida.
+
+VERIFICACAO DESTA ENTREGA
+- Analise estatica de sintaxe Lua aprovada nos tres arquivos alterados e nos tres arquivos novos de codigo.
+- IDs 1/2 preservados e destinos 3/7 sem IDs inventados.
+- Arquivos originais restantes preservados no ZIP.
+- Nao houve execucao no Roblox Studio nem teste de DataStore/TeleportService ao vivo. A validacao funcional depende do checklist acima.
