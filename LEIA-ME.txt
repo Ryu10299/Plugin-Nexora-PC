@@ -1,0 +1,170 @@
+NEXORA V4.0.2 — VISIBILIDADE E FICHA AUTOMÁTICA
+
+ALTERAÇÕES DESTA VERSÃO
+- Só tokens de imagem possuem a bolinha de estado/seleção acima deles.
+- Modelos 3D e pistas não possuem essa bolinha. As quatro alças de
+  redimensionamento continuam disponíveis quando você entra no modo Red.
+- Novos modelos colocados no mapa começam ocultos para os Players, inclusive
+  para o jogador dono. O Mestre mantém a prévia para posicionar e revelar.
+- Revelar mostra o modelo aos Players; ocultar novamente volta a escondê-lo.
+  Modelos que já estavam salvos como revelados mantêm essa escolha.
+- As fontes dentro de Workspace/3DModelos ficam ocultas localmente, evitando
+  que o modelo de catálogo apareça no mapa antes de ser colocado/revelado.
+  Os clones do board e do mapa restauram as texturas e transparências originais.
+- Pistas mantêm sua regra anterior de exibição/exame; esta versão remove sua
+  bolinha, mas não exige revelação para pistas já colocadas.
+- Fichas iniciam gravação a cada alteração aceita pelo servidor, sem o atraso
+  anterior de 1,5s e sem botão global Salvar ficha.
+- Campos de texto/número confirmam a edição ao sair do campo. O nome também
+  é enviado após uma pausa de 0,35s ao digitar. Origem mantém a confirmação
+  ao sair do campo, para não travar uma origem incompleta durante a digitação.
+- Barras: edição, adição e remoção salvam automaticamente. Concluir só fecha
+  o editor; não há mais Salvar/Cancelar que deixe mudanças sem persistir.
+- Editores de itens de combate, habilidades e rituais também enviam ao sair
+  de um campo ou mudar uma opção. Concluir finaliza a edição, sem ser um
+  requisito para persistir uma alteração já válida.
+- Dados inválidos continuam recusados. Um ritual precisa de Elemento/Alcance
+  válidos; corrigir os campos permite o salvamento automático.
+- O status salvo na nuvem vem do resultado real da fila de gravação, não só
+  da confirmação de que o cliente enviou o valor.
+- Map confirma as gravações das fichas dos Players antes de iniciar o envio.
+  Se leitura/gravação estiver indisponível ou pendente além do prazo, cancela
+  o teleporte com aviso para evitar transferir uma ficha ainda não confirmada.
+  Isso reduz a janela de dados antigos entre A/B, mas não é uma transação
+  distribuída nem garantia contra edição durante a transferência ou falha Roblox.
+
+ATUALIZAR PELO NEXORA PLUGIN PC
+Este ZIP contém um único version.json na raiz e os 20 Lua do projeto.
+Envie version.json e os 20 Lua para a raiz do mesmo repositório GitHub público,
+preferencialmente no MESMO commit. Não precisa enviar a pasta plugin ao GitHub.
+No plugin: Verificar atualizações -> autorizar -> Instalar\Atualizar.
+Faça isso em cada place de origem/destino e publique as places atualizadas.
+O Plugin PC 1.1.0 está incluído na pasta plugin, sem alterações no instalador.
+Confira PUBLICAR_PLUGIN.txt caso ainda não tenha instalado/publicado o plugin.
+
+PERSISTÊNCIA — LIMITES REAIS
+O banco OrdemFichas_v2 e as chaves ficha_UserId foram mantidos. Atualizar não
+apaga fichas antigas. A gravação é assíncrona; mudanças rápidas podem ser
+consolidadas no snapshot mais recente enquanto uma escrita estiver em curso.
+Os limites/permissões do DataStore continuam valendo: cada tecla não força uma
+requisição independente na nuvem. Falhas recebem retries e a fila mantém o
+snapshot mais recente para nova tentativa automática.
+Faça backup completo da place antes de atualizar. Alterações manuais dentro
+ dos scripts substituídos ficam no backup do plugin, não no código atualizado.
+
+VALIDAÇÃO
+Checagens de sintaxe e lógica simulada passaram. Não houve Roblox Studio,
+interface renderizada ou multiplayer real. Teste em uma cópia e confira TESTES.txt.
+
+---------------- INSTRUÇÕES DA BASE MAP/TELEPORTE ----------------
+
+NEXORA V4.0.2 — MAP: PLACES DO UNIVERSE E TELEPORTE DO GRUPO
+
+BASE
+Atualização feita sobre Nexora_V4.0_Oficial.zip, com patches V4.0.1/V4.0.2. Não é a implementação da V4.6.
+Pacote completo: 20 arquivos Lua + manifesto + documentação.
+
+O QUE MUDOU
+- O botão Map do Mestre lista automaticamente as places da experiência atual
+  (Universe), com nome, Place ID, pesquisa e botão Atualizar places.
+- A place atual aparece identificada e não é um destino de teleporte.
+- Clicar em um destino abre confirmação. Cancelar não altera nada.
+- Confirmar inicia o teleporte dos jogadores presentes no servidor quando o
+  pedido chega ao servidor. Quem entrar depois não entra nessa transferência;
+  quem sair antes do envio é removido do grupo.
+- O servidor verifica o papel do Mestre e se o destino pertence ao Universe.
+- Uma reserva de servidor é criada no destino. O grupo e as novas tentativas
+  utilizam o mesmo código de acesso, em vez de escolher servidores públicos.
+- Falhas de início recebem até 3 tentativas por jogador, com intervalo de 3s.
+  Um bloqueio impede transferências simultâneas; o prazo de acompanhamento é
+  de 60s após iniciar o envio. Falhas são informadas no painel de origem.
+- O papel Mestre/Player é recuperado no destino mediante ticket temporário
+  validado no servidor, com origem, destino, Universe e UserId conferidos.
+- Map não possui mais Salvar, Apagar, pastas ou carregamento de cenas.
+  Os dados antigos não foram apagados. Não há acesso a eles pelo novo Map.
+- Ficha, câmera, pistas, inimigos, tokens e regras da base foram mantidos.
+  Os únicos ajustes adicionais são integração de chegada e texto do Guide.
+
+INSTALAÇÃO — FAÇA EM TODAS AS PLACES
+1. Pare o Play e faça backup do projeto.
+2. No Nexora Link 1.0.0, selecione este pacote completo, incluindo version.json.
+   Verificar -> autorizar -> Instalar/Atualizar. Atualize os scripts existentes;
+   não deixe cópias antigas de MapServer, MapGui ou dos demais scripts rodando.
+3. Repita a instalação em CADA place que será usada como origem ou destino.
+   Instalar só na place inicial não prepara a interface nem os papéis do destino.
+4. Publique cada place como parte da MESMA experiência. Configure seu mapa,
+   SpawnLocation e os modelos/pistas necessários em cada destino.
+5. Configure a capacidade de jogadores do destino para comportar a mesa inteira.
+   Confira também as permissões/restrições de entrada e de assets.
+6. Teste no aplicativo Roblox com a experiência publicada e duas contas ou mais.
+   Não use somente Play/Stop do Studio para validar teleporte.
+
+INSTALAÇÃO MANUAL / NOMES EXATOS
+Crie os objetos com os tipos e nomes abaixo e copie o respectivo arquivo Lua.
+Não copie apenas o nome do arquivo para o Explorer: os módulos dependem dos
+nomes dos objetos descritos aqui.
+
+ServerScriptService:
+  CAM_SERVIDOR.lua       -> CamServer (Script)
+  CLIMA_SERVIDOR.lua     -> ClimaServer (Script)
+  FICHA_SERVIDOR.lua     -> FichaServer (Script)
+  TOKEN_SERVIDOR.lua     -> TokenServer (Script)
+  MAP_SERVIDOR.lua       -> MapServer (Script)
+  PISTA_IMAGEM.lua       -> PistaImagem (ModuleScript)
+  CENA_REGRAS.lua        -> CenaRegras (ModuleScript; legado preservado)
+  PLACES_REGRAS.lua      -> PlacesRegras (ModuleScript; novo)
+  TELEPORTE_CONTEXTO.lua -> TeleporteContexto (ModuleScript; novo)
+
+StarterPlayer > StarterPlayerScripts:
+  CAM_GUI.lua           -> CamGui (LocalScript)
+  CLIMA_GUI.lua         -> ClimaGui (LocalScript)
+  FICHA_GUI.lua         -> FichaGui (LocalScript)
+  INIMIGO_GUI.lua       -> InimigoGui (LocalScript)
+  PISTAS_GUI.lua        -> PistasGui (LocalScript)
+  TOKEN_GUI.lua         -> TokenGui (LocalScript)
+  UI_RESPONSIVA.lua     -> UIResponsiva (LocalScript)
+  MAP_GUI.lua           -> MapGui (LocalScript)
+
+ReplicatedStorage:
+  FICHA_REGRAS.lua      -> FichaRegras (ModuleScript)
+  TURNO_REGRAS.lua      -> TurnoRegras (ModuleScript)
+  UI_KIT.lua            -> UI_Kit (ModuleScript)
+
+COMO USAR
+1. Entre como Mestre e abra Map.
+2. Pesquise um nome ou Place ID. Use Atualizar para buscar places recém-criadas.
+3. Clique em um destino diferente da place atual.
+4. Confirme Teleportar todos. O servidor prepara a reserva e envia o grupo.
+5. No destino, confira se o Mestre continua com seus controles e os Players
+   continuam sem permissões de Mestre. Após a chegada, Map pode ser usado de novo.
+
+LIMITES IMPORTANTES
+- Não é teleporte entre experiências diferentes nem uma lista de servidores.
+  A lista vem das places do Universe atual, não de pastas do Workspace.
+- Não cria places, não publica mapas e não instala scripts remotamente.
+- A transferência não é atômica: Roblox pode enviar parte do grupo e recusar
+  outros por rede, lotação ou restrições. Não há garantia de chegada simultânea
+  e não há rollback para trazer de volta quem já foi enviado.
+- Plataformas com regras diferentes de cross-play podem ser separadas pelo
+  próprio Roblox mesmo usando o mesmo código de servidor reservado.
+- O ticket dura 10 minutos e usa MemoryStore compartilhado pela experiência.
+  Se a criação do ticket falhar, o envio é cancelado. Se a leitura no destino
+  falhar ou o ticket expirar, o papel não é recuperado automaticamente.
+- A reserva pode falhar; nesse caso o painel informa o erro e libera o bloqueio.
+- O catálogo tem cache de 60s; Atualizar força consulta. A confirmação também
+  consulta o catálogo para recusar destinos removidos ou de outro Universe.
+- O novo Map não transporta a geometria viva do Workspace, posições atuais
+  dos personagens, cenas antigas ou estado completo da mesa. Cada destino
+  inicia seu mapa publicado e usa os sistemas de persistência já existentes.
+- Os DataStores da base são compartilhados entre places da mesma experiência;
+  esta atualização não transforma o salvamento legado em campanhas/salas
+  independentes. Mesas simultâneas podem continuar sujeitas a conflitos legados.
+- Não apague DataStores nem os modelos/pistas existentes durante a atualização.
+- API Services no Studio pode acessar dados reais de persistência; habilitar
+  essa opção não faz o teleporte real funcionar em Play/Stop.
+
+VALIDAÇÃO
+Consulte TESTES.txt. Foram feitos testes de sintaxe, integridade do pacote e
+lógica com APIs simuladas. Não foi executado no Roblox Studio, no aplicativo
+Roblox, em multiplayer real ou em uma revisão visual renderizada. Em caso de
+problema, envie o primeiro erro vermelho completo do Output e a ação realizada.

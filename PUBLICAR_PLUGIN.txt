@@ -1,0 +1,50 @@
+NEXORA PLUGIN PC 1.1.0 — USO COM NEXORA V4.0.2
+
+GITHUB
+Envie somente version.json e os 20 Lua da RAIZ deste pacote para a raiz do
+repositório GitHub público, num mesmo commit. É o único version.json necessário.
+Não envie o ZIP no lugar dos arquivos individuais. Não precisa enviar plugin/.
+O painel permite configurar usuario/repositorio e branch. O padrão continua
+Ryu10299/nexora-updates, main; esse endereço não foi verificado online.
+Não use tokens/senhas nem repositório privado.
+
+SE O PLUGIN PC 1.1.0 JÁ ESTÁ INSTALADO
+Não precisa republicar/instalar o plugin para esta atualização do jogo.
+Após atualizar o GitHub, clique Verificar atualizações, confira 4.0.2,
+autorize e clique Instalar\Atualizar. Salve, teste e publique cada place.
+
+PUBLICAR PELA PRIMEIRA VEZ
+1. Com Play parado no Roblox Studio, importe plugin/NexoraPluginPC.rbxmx
+   arrastando para o Studio ou inserindo o modelo de arquivo.
+2. Selecione o Script importado NexoraPluginPC no Explorer.
+3. Plugins -> Save as Local Plugin para testar localmente.
+4. Plugins -> Publish as Plugin para publicar em sua conta/grupo.
+5. Nome: Nexora Plugin PC. Descrição: Verifica atualizações no GitHub e
+   instala/atualiza Nexora Tabletop na place aberta, com prévia e backup.
+6. Configure a distribuição do ativo no Creator Dashboard/Creator Store.
+7. Remova o Script de importação da place após salvar/publicar o plugin.
+   Não é um script do jogo. Não mantenha duas cópias do plugin/instalador ativas.
+Alternativa: crie um Script em ServerStorage, copie plugin/NexoraPluginPC.lua
+para ele e siga os mesmos passos. Modelo e Lua contêm a mesma fonte.
+
+PAINEL
+Nexora Plugin PC
+Verificar atualizações
+Instalar\Atualizar
+Autorize HTTP para api.github.com/raw.githubusercontent.com e acesso ao código
+quando o Studio solicitar. Verificar não instala e não executa o código baixado.
+A instalação exige confirmação de substituição, faz backup em ServerStorage/
+NexoraInstallerBackups e mantém referências/Disabled dos scripts existentes.
+Não apaga mapas, modelos, pistas, DataStores nem scripts removidos do manifesto.
+Não mescla suas alterações manuais com o código GitHub: faça backup da place.
+Mudanças após a prévia são recusadas; em erro tenta restaurar e avisa falhas.
+Só instala a place aberta. Não publica o jogo, não cria places e não se
+autoatualiza pelo GitHub. Não é auditoria nem assinatura do código remoto.
+
+Para versões futuras atualize o MESMO version.json, os scripts e a lista files
+para arquivos novos. Código fora da lista não é instalado. O download é fixado
+em um commit, sem misturar versões durante a verificação.
+
+Modelo/fonte e lógica foram verificados localmente com APIs simuladas. Nenhum
+ativo foi publicado no Roblox nem enviado ao GitHub por este pacote. Teste no
+Studio real antes de distribuir para terceiros.

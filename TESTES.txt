@@ -1,0 +1,60 @@
+NEXORA V4.0.2 — VERIFICAÇÕES E TESTES NO ROBLOX
+
+RESULTADOS LOCAIS — APIS SIMULADAS, NÃO STUDIO
+PASS — Sintaxe dos 20 Lua do projeto e fonte do Plugin PC.
+PASS — Manifesto único 4.0.2 com os 20 arquivos e nomes/tipos/destinos corretos.
+PASS — Gravação imediata após alterações aceitas: nome, NEX, atributos, barras,
+       itens e habilidades; não depende de botão nem de temporizador de 1,5s.
+PASS — GUI sem SalvarFichaNuvem/SalvarBarras. Editar campo de barra e adicionar
+       barra persistem automaticamente ao sair do campo/confirmar a ação.
+PASS — Editores reais de combate/habilidade/ritual em mock: campos e opções
+       persistem sem botão Salvar. Concluir apenas fecha a edição válida.
+PASS — Permissões, retries UpdateAsync, erro não mostrado como sucesso,
+       preservação de snapshot em falha, nova tentativa periódica e encerramento.
+PASS — Nova execução do servidor recupera a ficha na mesma chave antiga.
+PASS — Leitura com erro não sobrescreve ficha antiga; leitura/escrita lenta
+       mantém ordem dos snapshots e não recria jogador desconectado.
+PASS — Regras de visibilidade do código entregue: modelo oculto até revelar,
+       inclusive do próprio dono Player; Mestre vê a prévia; ocultar novamente.
+PASS — Regra da bolinha: tokens de imagem sim; modelos/pistas não, inclusive
+       pista marcada com tipo imagem. Alças de Red mantidas.
+PASS — Fontes do catálogo ocultas localmente; clones restauram transparência,
+       decal e SurfaceGui sem tornar a fonte original visível.
+PASS — Regressão tokens/modelos/pistas: modelo criado oculto, mover/travar,
+       colisão, imagens Frente/Trás, permissões e persistência/recarregamento.
+PASS — Examinador de pistas em dois clientes simulados: fonte oculta, textura,
+       mouse/toque, zoom/eixos; sem modificar a fonte ou criar locks.
+PASS — Layout estrutural de ficha em 8 resoluções, Player/Mestre/inimigo.
+PASS — Barreira FichaServer antes do Map: gravação confirmada libera;
+       falha de gravação recusa o teleporte.
+PASS — Map em mock: bloqueio quando ficha não confirmada, lista paginada,
+       autorização, reserva, retries, ticket de papel, pesquisa/cancelar/confirmar.
+
+NÃO VALIDADO
+Studio real, interface renderizada, dispositivos reais, publicação GitHub/Roblox,
+permissões/limites reais de DataStore, Map multiplayer e efeitos visuais.
+Uma verificação estrutural/simulação não prova ausência de bugs no Roblox.
+
+ROTEIRO DE ACEITAÇÃO
+1. Faça backup e instale 4.0.2 em uma cópia de teste via Plugin PC.
+2. Entre como Mestre e Player. Cadastre/coloque um modelo:
+   - Sem bolinha acima no Mestre nem no Player.
+   - Mestre vê para posicionar; Player não vê nem mesmo sendo dono.
+   - Revelar mostra ao Player; ocultar esconde novamente.
+3. Confira que modelos de Workspace/3DModelos não aparecem como geometria
+   crua de catálogo, mas continuam nos previews do board e nos clones revelados.
+4. Coloque uma pista: não deve ter bolinha; deve continuar examinável.
+5. Coloque token: vermelho/verde/azul e nome do selecionador continuam.
+6. Use Red: as quatro alças de redimensionamento continuam disponíveis.
+7. Edite nome, NEX, classe, atributos, perícias, defesa, barras e inventário.
+   Saia dos campos e confira status salvo na nuvem, sem Salvar ficha.
+8. Edite barras/itens/habilidades/rituais, troque de aba sem clicar Concluir,
+   volte e confira os valores. Dados inválidos devem ter aviso e ser corrigidos.
+9. Saia e volte com a mesma conta. A ficha deve carregar com os dados salvos.
+10. No Map, confirme a troca A -> B dentro do mesmo Universe. O envio aguarda
+    confirmação das fichas; teste com DataStore indisponível e confira cancelamento.
+11. Na B, confira ficha, papéis e controles. Repita B -> A.
+12. Não edite a ficha durante o teleporte. Confira também falhas parciais/rede:
+    não há rollback automático de quem já chegou nem transação entre servidores.
+
+Reporte o primeiro erro vermelho completo do Output, a ação e quem viu o problema.
