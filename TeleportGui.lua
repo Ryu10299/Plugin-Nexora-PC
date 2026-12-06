@@ -33,7 +33,7 @@ local teclas={
 }
 local ultima=0
 UIS.InputBegan:Connect(function(input,processado)
- if processado or UIS:GetFocusedTextBox() then return end
+ if UIS:GetFocusedTextBox() then return end -- Shift + numero pode ser marcado como processado pelo Studio/controles.
  if input.UserInputType~=Enum.UserInputType.Keyboard then return end
  if not UIS:IsKeyDown(Enum.KeyCode.LeftShift) and not UIS:IsKeyDown(Enum.KeyCode.RightShift) then return end
  local indice=teclas[input.KeyCode];if not indice then return end

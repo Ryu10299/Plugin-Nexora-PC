@@ -137,9 +137,19 @@ zMais=btn(board,"CamZoomMais","+",UDim2.fromOffset(52,216),UDim2.fromOffset(34,2
 
 _G.Nexora_CamClique=function()
  if mestre() then invoke("dados");board.Visible=not board.Visible
- elseif p:GetAttribute("NexoraPapel")=="Player" and state.players and not state.seguir then invoke("livre") end
+ elseif p:GetAttribute("NexoraPapel")=="Player" then
+  if state.players and not state.seguir then invoke("livre")
+  else warn("[Nexora] O Mestre precisa habilitar Players na camera; Seguir Camera tambem pode bloquear o controle livre.") end
+ end
 end
 
+-- Botao proprio: a camera nao depende de TokenGui carregar.
+local abrirCam=btn(gui,"AbrirCameraIndependente","Cam",UDim2.new(1,-68,0,210),UDim2.fromOffset(54,54),function()
+ local papel=p:GetAttribute("NexoraPapel")
+ if papel=="Mestre" or papel=="Player" then _G.Nexora_CamClique()
+ else warn("[Nexora] Escolha seu papel e aguarde a confirmacao do servidor.") end
+end,13)
+make("UIStroke",{Color=C.cyan,Thickness=2},abrirCam)
 -- botoes rapidos ao lado do Guide
 local bMenos=btn(rapida,"CamVelMenos","-",UDim2.fromOffset(64,0),UDim2.fromOffset(24,32),function() velocidadeDelta(-1) end,15)
 local bMais=btn(rapida,"CamVelMais","+",UDim2.fromOffset(90,0),UDim2.fromOffset(24,32),function() velocidadeDelta(1) end,15)
@@ -160,6 +170,8 @@ local function layout()
  local cam=workspace.CurrentCamera;if not cam then return end
  local vp=cam.ViewportSize;local compact=vp.X<900 or vp.Y<620
  local lado=compact and 38 or 54;local marg=compact and 10 or 14;local topo=compact and 12 or 18
+ abrirCam.Position=UDim2.new(1,-marg-lado,0,topo+3*(lado+10))
+ abrirCam.Size=UDim2.fromOffset(lado,lado)
  board.Position=UDim2.new(1,-marg-lado-10,0,math.max(8,math.min(topo+3*(lado+10),vp.Y-330)))
  board.Size=UDim2.fromOffset(math.min(248,vp.X-lado-marg-24),312)
  rapida.Position=UDim2.new(0,14+72+8,1,-14)

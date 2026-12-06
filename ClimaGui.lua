@@ -677,23 +677,34 @@ end
 
 local avisouServidor = false
 
+local enviandoPapel=false
 local function mandarPapel(novo)
-	if avisouServidor then return end
-	task.spawn(function()
-		local pasta = ReplicatedStorage:WaitForChild("OrdemRemotes", 30)
-		local ctl = pasta and pasta:WaitForChild("PecaControl",30)
-		if not ctl then
-			log("aviso: PecaControl nao existe (TokenServer esta ligado?)")
-			return
-		end
-		local ok=pcall(function() ctl:FireServer("papel", novo) end)
-  avisouServidor=ok
-		log("papel enviado ao servidor: " .. novo)
-	end)
+ if enviandoPapel then return end
+ enviandoPapel=true
+ task.spawn(function()
+  local pasta=ReplicatedStorage:WaitForChild("OrdemRemotes",30)
+  local ctl=pasta and pasta:WaitForChild("PecaControl",30)
+  if not ctl then enviandoPapel=false;warn("[Nexora] TokenServer indisponivel.");return end
+  local limite=os.clock()+40
+  while os.clock()<limite do
+   local papel=player:GetAttribute("NexoraPapel")
+   if papel=="Player" or papel=="Mestre" then avisouServidor=true;break end
+   if player:GetAttribute("NexoraPapelErro") then
+    warn("[Nexora] Falha ao carregar papel no DataStore. Confira Output e API Services.");break
+   end
+   if not player:GetAttribute("NexoraPapelCarregando") then ctl:FireServer("papel",novo) end
+   task.wait(1)
+  end
+  enviandoPapel=false
+  if not avisouServidor then warn("[Nexora] Papel nao confirmado. Tente novamente e confira Output.") end
+ end)
 end
 
 local function liberarInterface(mestre)
-	if participacao then return end -- escolhe uma vez so
+	if participacao then return end
+ local confirmado=player:GetAttribute("NexoraPapel")
+ if confirmado~="Player" and confirmado~="Mestre" then mandarPapel(mestre and "Mestre" or "Player");return end
+ mestre=confirmado=="Mestre"
 	participacao = mestre and "Mestre" or "Player"
 	_G.Ordem_Papel = participacao
 
@@ -708,7 +719,7 @@ local function liberarInterface(mestre)
 		botaoVisivel = false
 	end
 
-	mandarPapel(participacao)
+	avisouServidor=true
 	print("[ClimaGui] participacao escolhida: " .. participacao)
 
 	-- libera os outros paineis (ficha) pra todos
@@ -785,3 +796,17 @@ atualizarAnacronismo()
 
 log("interface pronta, procurando remote...")
 print("[ClimaGui] interface pronta")
+
+-- Libera a interface somente quando o servidor confirma/restaura o papel.
+local function sincronizarPapel()
+ local papel=player:GetAttribute("NexoraPapel")
+ if papel=="Mestre" or papel=="Player" then liberarInterface(papel=="Mestre") end
+end
+player:GetAttributeChangedSignal("NexoraPapel"):Connect(sincronizarPapel)
+player:GetAttributeChangedSignal("NexoraPapelErro"):Connect(function()
+ if player:GetAttribute("NexoraPapelErro") then
+  local titulo=caixa:FindFirstChild("Subtitulo")
+  if titulo then titulo.Text="Erro ao carregar papel. Confira Output e acesso ao DataStore." end
+ end
+end)
+sincronizarPapel()

@@ -1,0 +1,12 @@
+CORRECOES 3.3.1
+- A escolha de papel aguarda confirmacao no servidor e tenta novamente durante o carregamento.
+- Ao restaurar papel, a interface e liberada automaticamente com o papel real.
+- CamGui possui seu proprio botao Cam, sem depender de TokenGui.
+- Teleporte exibe erro se FichaServer nao iniciou; Shift+numero nao e descartado somente por entrada marcada processada.
+
+INSTALACAO
+Desative/remova o plugin Nexora antigo em Manage Plugins. Importe o novo rbxmx em modo de edicao, salve o Script como plugin local e remova o Script importado da place. Use Instalar Nexora em cada place e publique. O plugin precisa de permissao de edicao de scripts. Verificar confere componentes na place aberta, mas nao executa teste de teleporte.
+
+LIMITES
+IDs 3 a 7 continuam aguardando os IDs reais. TeleportConfig existente e preservado: confira IDs, SomenteLista e MestresAutorizados. Shift+1 estando na place 1 nao teleporta para ela mesma; use Shift+2 para ir a place 2. TeleportService nao funciona em Play do Studio. Todas as places precisam estar na mesma experiencia para compartilhar fichas. Se persistir a falha, envie os erros vermelhos do Output e informe se o teste foi no Studio ou no aplicativo Roblox.
+Verificacao estatica somente; sem teste no Studio/servidores Roblox.

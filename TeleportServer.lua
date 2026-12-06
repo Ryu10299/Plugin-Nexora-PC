@@ -8,7 +8,7 @@ local config=require(RS:WaitForChild("TeleportConfig"))
 local pasta=RS:WaitForChild("OrdemRemotes")
 local preparar=SSS:WaitForChild("NexoraPrepararTeleport",30)
 if not preparar or not preparar:IsA("BindableFunction") then
- warn("[Nexora] Instale FichaServer atualizado antes de TeleportServer.");return
+ warn("[Nexora] FichaServer indisponivel: os pedidos mostrarao um aviso ate corrigir a instalacao.")
 end
 local function remote(nome)
  local r=pasta:FindFirstChild(nome)
@@ -42,6 +42,10 @@ TS.TeleportInitFailed:Connect(function(p,result,msg,placeId,options)
 end)
 Players.PlayerRemoving:Connect(function(p) ultima[p]=nil end)
 pedido.OnServerEvent:Connect(function(p,indice)
+ if not preparar or not preparar.Parent then preparar=SSS:FindFirstChild("NexoraPrepararTeleport") end
+ if not preparar or not preparar:IsA("BindableFunction") then
+  aviso:FireClient(p,"FichaServer nao iniciou. Confira FichaRegras e os erros no Output.");return
+ end
  if not permitido(p) then aviso:FireClient(p,"Apenas o Mestre autorizado pode teleportar o grupo.");return end
  local agora=os.clock()
  if ultima[p] and agora-ultima[p]<(config.Intervalo or 8) then return end

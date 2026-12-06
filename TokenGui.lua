@@ -348,6 +348,7 @@ canto(25, btnTkn)
 criar("UIStroke", { Color = COR.ciano, Thickness = 2, Transparency = 0.25 }, btnTkn)
 
 local btnCam=criar("TextButton",{Name="BotaoCam",AnchorPoint=Vector2.new(1,0),Text="Cam",Size=UDim2.fromOffset(54,54),BackgroundColor3=COR.painel,TextColor3=COR.branco,TextSize=13,Font=Enum.Font.GothamBold,BorderSizePixel=0,ZIndex=10,Visible=false},gui)
+btnCam.Visible=false
 canto(27,btnCam);criar("UIStroke",{Color=COR.ciano,Thickness=2,Transparency=.25},btnCam)
 btnCam.Activated:Connect(function()
  if _G.Nexora_CamClique then _G.Nexora_CamClique() else warn("[Nexora] Instale CamGui e CamServer da V3.1.") end
@@ -481,7 +482,7 @@ local function aplicarDados(d)
 	if d.mapa == nil then d.mapa = {} end
 	if d.objetos == nil then d.objetos = {} end
 	btnTkn.Visible = (d.papel == "Mestre" or d.papel == "Player")
- btnCam.Visible=btnTkn.Visible
+ btnCam.Visible=false -- CamGui possui botao independente.
 	btnAcao.revelar.Visible = souMestre
 	atualizarAbas()
 	atualizarGrade()

@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "name": "Nexora Plugin PC",
+  "version": "3.3.2",
+  "release_date": "2026-12-06",
+  "description": "Pacote para Roblox Studio com teleporte Shift + 1 a 7 e ficha compartilhada entre places da mesma experiencia.",
+  "installer": "Nexora_Plugin_GitHub.lua",
+  "installation_mode": "github_studio_plugin_per_place",
+  "requires": {
+    "same_roblox_experience": true,
+    "published_places_for_teleport": true,
+    "max_players_per_teleport": 50
+  },
+  "configured_place_ids": {
+    "1": 128376219359121,
+    "2": 89461016633602,
+    "3": 0,
+    "4": 0,
+    "5": 0,
+    "6": 0,
+    "7": 0
+  },
+  "persistence": {
+    "datastore": "OrdemFichas_v2",
+    "player_key_prefix": "ficha_",
+    "shared_across_places_in_same_experience": true
+  },
+  "files": [
+    {
+      "name": "FichaRegras",
+      "path": "FichaRegras.lua",
+      "type": "ModuleScript",
+      "target": "ReplicatedStorage",
+      "sha256": "f9cd939b5c510727471461de5bcac528e484ed479b4707c1c8fd2c75596a660f",
+      "preserve_existing": false
+    },
+    {
+      "name": "TurnoRegras",
+      "path": "TurnoRegras.lua",
+      "type": "ModuleScript",
+      "target": "ReplicatedStorage",
+      "sha256": "5482f3230eb289e8f41a35a58ad8b5001cf8a3ab7b5e7ebc4837b5a2c5a642c3",
+      "preserve_existing": false
+    },
+    {
+      "name": "Ui_Kit",
+      "path": "Ui_Kit.lua",
+      "type": "ModuleScript",
+      "target": "ReplicatedStorage",
+      "sha256": "c04dfbe1297005f4a4558b75423ed10be5d5b5406bd37ec97224e57c682d8e81",
+      "preserve_existing": false
+    },
+    {
+      "name": "UiKit",
+      "path": "UiKit.lua",
+      "type": "ModuleScript",
+      "target": "ReplicatedStorage",
+      "sha256": "e23056da00e5618d91ea357acdc01a84a585ef0a3ceb93ed16452a5e447de6b0",
+      "preserve_existing": false
+    },
+    {
+      "name": "TeleportConfig",
+      "path": "TeleportConfig.lua",
+      "type": "ModuleScript",
+      "target": "ReplicatedStorage",
+      "sha256": "d1cb15bae8e99899f9f4d470ad49d3da2dbbccd4fdde46a383436d71a9200798",
+      "preserve_existing": true
+    },
+    {
+      "name": "CamServer",
+      "path": "CamServer.lua",
+      "type": "Script",
+      "target": "ServerScriptService",
+      "sha256": "f96d8d5be267004347c0ea295367a1fe87e487eae75dbf08a20c903f33a27ab1",
+      "preserve_existing": false
+    },
+    {
+      "name": "ClimaServer",
+      "path": "ClimaServer.lua",
+      "type": "Script",
+      "target": "ServerScriptService",
+      "sha256": "f8fae209639f35ae388b964cb93fe6f67c33fd223534ac266a163b1134442077",
+      "preserve_existing": false
+    },
+    {
+      "name": "FichaServer",
+      "path": "FichaServer.lua",
+      "type": "Script",
+      "target": "ServerScriptService",
+      "sha256": "4b0660bc3c44803e989c1017585e8064c0a244da9852ea4857f38b5311de1164",
+      "preserve_existing": false
+    },
+    {
+      "name": "TokenServer",
+      "path": "TokenServer.lua",
+      "type": "Script",
+      "target": "ServerScriptService",
+      "sha256": "b0fb2507029975cb8ca868d0966f855f1afd0a1456e69fe2ab3eca1b1b676668",
+      "preserve_existing": false
+    },
+    {
+      "name": "TeleportServer",
+      "path": "TeleportServer.lua",
+      "type": "Script",
+      "target": "ServerScriptService",
+      "sha256": "d2e5fb8efac148529fb4dfea4d6dc283e147bc2c0a8569565ffa1d15cd96c9c5",
+      "preserve_existing": false
+    },
+    {
+      "name": "CamGui",
+      "path": "CamGui.lua",
+      "type": "LocalScript",
+      "target": "StarterPlayer/StarterPlayerScripts",
+      "sha256": "2d34c3b211d54186da7bc1bd68ebb98322536c7d28c9b9fc85f39727f7737734",
+      "preserve_existing": false
+    },
+    {
+      "name": "ClimaGui",
+      "path": "ClimaGui.lua",
+      "type": "LocalScript",
+      "target": "StarterPlayer/StarterPlayerScripts",
+      "sha256": "f8b4eec9b38373f1b424a776ed1d9d4cd405c7859dc1aa9576e4a42c42e99077",
+      "preserve_existing": false
+    },
+    {
+      "name": "FichaGui",
+      "path": "FichaGui.lua",
+      "type": "LocalScript",
+      "target": "StarterPlayer/StarterPlayerScripts",
+      "sha256": "506b8f29e27fa96247d2a740b5c47ec89dd43b4cfcb6184574789a6a486e022b",
+      "preserve_existing": false
+    },
+    {
+      "name": "InimigoGui",
+      "path": "InimigoGui.lua",
+      "type": "LocalScript",
+      "target": "StarterPlayer/StarterPlayerScripts",
+      "sha256": "c9594aeb986bffcd08367e82a72a5c20dd5f77090209378e5a900232d0d9ad17",
+      "preserve_existing": false
+    },
+    {
+      "name": "PistasGui",
+      "path": "PistasGui.lua",
+      "type": "LocalScript",
+      "target": "StarterPlayer/StarterPlayerScripts",
+      "sha256": "2b78c1174174eee096f81461b49189e6e98069f2593ba4edf508e78c9de2dcf4",
+      "preserve_existing": false
+    },
+    {
+      "name": "TokenGui",
+      "path": "TokenGui.lua",
+      "type": "LocalScript",
+      "target": "StarterPlayer/StarterPlayerScripts",
+      "sha256": "2299d1647ac13becf264da005f9b0e146de248ba91b691db8c172e03ffbe35fb",
+      "preserve_existing": false
+    },
+    {
+      "name": "TeleportGui",
+      "path": "TeleportGui.lua",
+      "type": "LocalScript",
+      "target": "StarterPlayer/StarterPlayerScripts",
+      "sha256": "f994917cf1eec7092caeacd9aaf0040db1c113ed1c739d39ee2cc0b5511cf233",
+      "preserve_existing": false
+    }
+  ],
+  "notes": [
+    "Suba version.json e os 17 arquivos Lua na raiz de main, juntos.",
+    "Plugin consulta GitHub ao clicar, fixa o commit e verifica SHA-256 antes de instalar.",
+    "TeleportConfig existente e preservado.",
+    "IDs 3 a 7 precisam ser preenchidos.",
+    "Sem teste funcional no Roblox Studio/servidores publicados."
+  ],
+  "repository": "https://github.com/Ryu10299/Plugin-Nexora-PC",
+  "branch": "main"
+}
