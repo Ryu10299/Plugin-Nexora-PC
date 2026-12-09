@@ -1,4 +1,4 @@
--- Nexora V4.0 - pacote completo
+-- Nexora V4.0.3 - pacote completo
 --[[
 TIPO: LocalScript
 ONDE: StarterPlayer > StarterPlayerScripts
@@ -112,38 +112,6 @@ local function texturaDe(idOuNome, aplicar)
 	end)
 end
 
--- Biblioteca 3D: oculta apenas a fonte local; clones restauram a aparencia.
-local function ocultarFonteModelo(o)
- if o:IsA("BasePart") then o.LocalTransparencyModifier=1
- elseif o:IsA("Decal") or o:IsA("Texture") then
-  if o:GetAttribute("NexoraCatalogTransparency")==nil then o:SetAttribute("NexoraCatalogTransparency",o.Transparency) end
-  o.Transparency=1
- elseif o:IsA("SurfaceGui") or o:IsA("BillboardGui") then
-  if o:GetAttribute("NexoraCatalogEnabled")==nil then o:SetAttribute("NexoraCatalogEnabled",o.Enabled) end
-  o.Enabled=false
- end
-end
-local function cloneCatalogo(original)
- local clone=original:Clone();local objects=clone:GetDescendants();table.insert(objects,clone)
- for _,o in ipairs(objects) do
-  if o:IsA("BasePart") then o.LocalTransparencyModifier=0 end
-  local transparency=o:GetAttribute("NexoraCatalogTransparency")
-  if transparency~=nil then o.Transparency=transparency;o:SetAttribute("NexoraCatalogTransparency",nil) end
-  local enabled=o:GetAttribute("NexoraCatalogEnabled")
-  if enabled~=nil then o.Enabled=enabled;o:SetAttribute("NexoraCatalogEnabled",nil) end
- end
- return clone
-end
-local catalogosOcultos={}
-local function observarCatalogo(folder)
- if folder.Name~="3DModelos" or catalogosOcultos[folder] then return end
- catalogosOcultos[folder]=true
- for _,o in ipairs(folder:GetDescendants()) do ocultarFonteModelo(o) end
- folder.DescendantAdded:Connect(ocultarFonteModelo)
-end
-local initial=workspace:FindFirstChild("3DModelos");if initial then observarCatalogo(initial) end
-workspace.ChildAdded:Connect(observarCatalogo)
-
 local function prepararFacesPista(clone)
  for _,face in ipairs(clone:GetDescendants()) do
   if face:IsA("Decal") or face:IsA("Texture") then
@@ -221,7 +189,7 @@ end
 local abrirSeletorCor=function() end
 local souMestre = false
 local minhaId = ""
-local pastaAtual = "TODAS"
+local pastaAtual = "Tokens"
 local cliquePista=nil
 local modo = nil            -- nil | "revelar" | "apagar" | "redim" | "luz"
 local selecionarRemote = remotes:WaitForChild("SelecionarToken",25)
@@ -560,7 +528,7 @@ local arrasteBoard          -- arrastar imagem do board pro mapa
 local pontoSolta            -- onde o mouse soltou (chao)
 local formulario
 local mini, miniAlvo, miniDrag
-local miniFiltro = "TODAS"
+local miniFiltro = "Tokens"
 local miniAba, miniAbas, miniGrade
 
 local function limparId(t)
@@ -619,7 +587,7 @@ atualizarAbas = function()
 		if c:IsA("TextButton") then c:Destroy() end
 	end
 
-	local lista = { "TODAS", "3DModelos", "Pistas" }
+	local lista = { "Tokens", "3DModelos", "Pistas" }
 	for _, n in ipairs(dados.pastas) do
 		table.insert(lista, n)
 	end
@@ -629,8 +597,8 @@ atualizarAbas = function()
 		local b = criar("TextButton", {
 			Name = "Aba_" .. i,
 			Size = UDim2.new(1,-6,0,32),
-			BackgroundColor3 = (nome=="TODAS" or nome=="3DModelos" or nome=="Pistas") and Color3.fromRGB(0,0,0) or corPasta((dados.cores or {})[nome]),
-			Text = nome=="TODAS" and "Todos" or (nome=="3DModelos" and "Modelos" or nome),
+			BackgroundColor3 = (nome=="Tokens" or nome=="3DModelos" or nome=="Pistas") and Color3.fromRGB(0,0,0) or corPasta((dados.cores or {})[nome]),
+			Text = nome=="Tokens" and "Tokens" or (nome=="3DModelos" and "Modelos" or nome),
 			TextColor3 = (dados.cores or {})[nome]=="Branca" and COR.fundo or COR.branco,
 			TextSize = 11,
    TextStrokeTransparency=1,
@@ -642,7 +610,7 @@ atualizarAbas = function()
 		canto(5, b)
 		criar("UIStroke", { Color = ativo and COR.branco or COR.borda, Thickness = 1, Transparency = ativo and 0.4 or 0.65, ApplyStrokeMode=Enum.ApplyStrokeMode.Border }, b)
 
-  if nome~="TODAS" and nome~="3DModelos" and nome~="Pistas" then
+  if nome~="Tokens" and nome~="3DModelos" and nome~="Pistas" then
    b.TextXAlignment=Enum.TextXAlignment.Left;b.TextTruncate=Enum.TextTruncate.AtEnd
    criar("UIPadding",{PaddingLeft=UDim.new(0,5),PaddingRight=UDim.new(0,24)},b)
    local dots=criar("TextButton",{Name="OpcoesPasta",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,0,0,0),Size=UDim2.fromOffset(30,32),Text="...",BackgroundColor3=COR.card2,TextColor3=COR.ciano,TextSize=13,BorderSizePixel=0,ZIndex=3},b)
@@ -678,17 +646,17 @@ atualizarGrade = function()
 	end
 
 	local mostrando = {}
- if pastaAtual=="3DModelos" or pastaAtual=="TODAS" then
+ if pastaAtual=="3DModelos" then
   for _,nome in ipairs(dados.objetos or {}) do table.insert(mostrando,{id=nome,ref=nome,obj=true}) end
  end
- if pastaAtual=="Pistas" or pastaAtual=="TODAS" then
+ if pastaAtual=="Pistas" then
   for _,pista in ipairs(dados.pistas or {}) do
    table.insert(mostrando,{id=pista.id,ref=pista.id,nome=pista.nome,modelo=pista.modelo,obj=true,pista=true})
   end
  end
  for _,t in ipairs(dados.tokens or {}) do
   local pasta=dados.mapa[t.id]
-  if pastaAtual=="TODAS" or pasta==pastaAtual then
+  if pastaAtual=="Tokens" or pasta==pastaAtual then
    table.insert(mostrando,{id=t.frente1:match("(%d+)"),ref=t.id,nome=t.nome})
   end
  end
@@ -697,7 +665,7 @@ atualizarGrade = function()
 		local vazio = criar("TextLabel", {
 			Size = UDim2.new(1, 0, 0, 40),
 			BackgroundTransparency = 1,
-			Text = (pastaAtual == "TODAS") and "sem tokens - clique em Adicionar" or "pasta vazia",
+			Text = (pastaAtual == "Tokens") and "sem tokens - clique em Adicionar" or "pasta vazia",
 			TextColor3 = COR.fraco,
 			TextSize = 10,
 			Font = Enum.Font.Gotham,
@@ -732,7 +700,7 @@ atualizarGrade = function()
    local origem=workspace:FindFirstChild(item.pista and "Pistas" or "3DModelos")
    local original=origem and origem:FindFirstChild(item.modelo or item.ref)
    if original then
-    local clone=cloneCatalogo(original)
+    local clone=original:Clone()
     if item.pista then prepararFacesPista(clone) end
     if clone:IsA("BasePart") then local wrap=Instance.new("Model");clone.Parent=wrap;wrap.PrimaryPart=clone;clone=wrap end
     for _,o in ipairs(clone:GetDescendants()) do
@@ -887,7 +855,7 @@ abrirMenuPasta = function(id,tipoItem)
 		end)
 		botaoMenu(p, 110, "Apagar pasta (os tokens ficam)", COR.ruim, function()
 			pecaControl:FireServer("delFolder", id)
-			if pastaAtual == id then pastaAtual = "TODAS" end
+			if pastaAtual == id then pastaAtual = "Tokens" end
 			fecharMenu()
 		end)
 		botaoMenu(p, 164, "Fechar", COR.fraco, fecharMenu)
@@ -972,8 +940,6 @@ end
 
 local function visivel(m)
  if m:GetAttribute("Pista")==true then return true end
- -- Modelos nao ganham visibilidade por serem do jogador: so Mestre/revelacao.
- if m:GetAttribute("Tipo")=="obj" then return souMestre or m:GetAttribute("Revelado")==true end
 	if m:GetAttribute("Revelado") == true then return true end
 	if m:GetAttribute("Dono") == player.UserId then return true end
 	return souMestre
@@ -995,7 +961,6 @@ end
 
 -- Estado visivel ao dono/Mestre: vermelho oculto, verde revelado, azul ocupado.
 local function criarBolinha(m)
- if m:GetAttribute("Pista")==true or m:GetAttribute("Tipo")~="img" then return nil end
 	local b = criar("Part", {
 		Name = "Bolinha_" .. m.Name,
 		Size = Vector3.new(0.42, 0.42, 0.42),
@@ -1031,7 +996,7 @@ local function tamanhoHit(w, h)
 end
 
 local function cloneComoModel(original)
- local clone=cloneCatalogo(original)
+ local clone=original:Clone()
  if clone:IsA("BasePart") then
   local wrapper=Instance.new("Model");wrapper.Name=clone.Name
   clone.Parent=wrapper;wrapper.PrimaryPart=clone
@@ -1097,7 +1062,7 @@ local function criarVisual(m)
   v.hit=criar("Part",{Name="HitModel_"..m.Name,Size=ok and size or Vector3.new(2,2,2),Anchored=true,CanCollide=false,CanTouch=false,CanQuery=true,Transparency=1},pastaVisual)
   donoDoVisual[v.hit]=m; table.insert(v.partes,v.hit)
 		v.nome = m.Name
-		-- Modelos e pistas nao possuem indicador acima da peca.
+		if m:GetAttribute("Pista")~=true then v.bola = criarBolinha(m) end
 		anexarLuz(v)
   prepararEntrada(m,v)
 		visuais[m] = v
@@ -2293,7 +2258,7 @@ do
    {"Limpar","Exclusivo do Mestre: confirma antes de apagar todos os tokens e Models colocados no mapa. Preserva o catalogo."},
    {"Cam","Mestre: Players OFF/ON, Camera Livre e Seguir Camera. Player: Camera Livre se autorizado. O avatar invisivel acompanha a camera e reaparece no ponto final ao sair."},
    {"Tres pontinhos","No card: organizar ou apagar do board. Na pasta: renomear ou apagar a pasta. Apagar pasta preserva os tokens."},
-   {"Apagar / Revelar","Apagar no board remove uma peca do mapa. Revelar e exclusivo do Mestre. A bolinha existe apenas nos tokens: vermelho oculto, verde revelado, azul selecionado. Modelos ficam ocultos dos Players ate o Mestre revelar."},
+   {"Apagar / Revelar","Apagar no board remove uma peca do mapa. Revelar e exclusivo do Mestre. Vermelho: oculto; verde: revelado; azul: selecionado."},
    {"Red","Ative o modo e arraste uma das quatro bolinhas. Models mantem escala proporcional."},
    {"Adicionar — Tokens / Modelos","Escolha Tokens para cadastrar as faces ou Modelos para informar nome e ID. Models importados entram em 3DModelos."},
    {"ATR — Atributos","Primeira aba da ficha: Agilidade, Força, Vigor, Intelecto e Presença. Clique no numero para editar; cada ponto vale um d20."},

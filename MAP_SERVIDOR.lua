@@ -1,5 +1,5 @@
--- Nexora V4.0.2 | Script MapServer em ServerScriptService
--- Map agora lista places e teleporta o grupo; nao administra snapshots de cena.
+-- Nexora V4.0.3 | Script MapServer em ServerScriptService
+-- Map lista places e usa as APIs internas para salvar antes de teleportar o grupo.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local TS=game:GetService("TeleportService")
@@ -16,6 +16,7 @@ local get=ensure(rem,"MapPlacesDados","RemoteFunction")
 local ctl=ensure(rem,"MapPlacesControl","RemoteFunction")
 local notice=ensure(rem,"MapPlacesAviso","RemoteEvent")
 local active=nil;local listing={};local last={}
+local SS=game:GetService("ServerStorage")
 local function master(p) return p.Parent==Players and p:GetAttribute("NexoraPapel")=="Mestre" end
 local function alive(p) return p.Parent==Players end
 local function left(op)
@@ -30,6 +31,22 @@ local function finish(op,text)
  info(op,text or "Transferencia encerrada.","fim")
  -- Ticket permanece por TTL para usuarios ja a caminho; remover aqui quebraria chegadas.
 end
+local function fallback(op)
+ if not op.originalJob or op.fallback then return end
+ -- Nunca muda o destino depois que qualquer membro ja saiu; evita dividir o grupo.
+ if #left(op)~=op.total then return end
+ op.fallback=true
+ local ok,why=pcall(function()
+  local code=TS:ReserveServerAsync(op.destination.id)
+  local options=Instance.new("TeleportOptions");options.ReservedServerAccessCode=code
+  local group=left(op)
+  local ticket=Context.create(op.destination.id,group,code)
+  options:SetTeleportData({nexoraMap=403,ticket=ticket})
+  op.options=options;op.ticket=ticket;op.originalJob=nil
+  info(op,"Servidor original indisponivel. O grupo tentara um servidor reservado com a cena salva.","status")
+ end)
+ if not ok then op.fallback=false;info(op,"Falha ao preparar alternativa: "..tostring(why),"erro") end
+end
 local function retry(op,p)
  if active~=op or not op.members[p] or op.retrying[p] or not alive(p) then return end
  if (op.attempts[p] or 1)>=3 then
@@ -40,6 +57,7 @@ local function retry(op,p)
  task.delay(3,function()
   op.retrying[p]=nil
   if active~=op or not alive(p) or not op.members[p] then return end
+  if (op.attempts[p] or 1)>=2 then fallback(op) end
   op.attempts[p]=(op.attempts[p] or 1)+1
   op.failed[p]=nil
   local ok,err=pcall(function() TS:TeleportAsync(op.destination.id,{p},op.options) end)
@@ -70,21 +88,33 @@ ctl.OnServerInvoke=function(p,action,id)
   for _,member in ipairs(confirmedGroup) do if alive(member) then group[#group+1]=member end end
   if #group==0 then error("Nao ha jogadores para teleportar.") end
   op.destination=destination
-  local flush=game:GetService("ServerStorage"):FindFirstChild("NexoraFichasFlush")
-  if not flush or not flush:IsA("BindableFunction") then error("Atualize FichaServer V4.0.2 antes de teleportar.") end
-  local saved=flush:Invoke(group)
-  if type(saved)~="table" or not saved.ok then error(type(saved)=="table" and saved.erro or "Nao foi possivel confirmar as fichas.") end
-  if not master(p) then error("Permissao do Mestre alterada durante o salvamento.") end
-  local present={}
-  for _,member in ipairs(group) do if alive(member) then present[#present+1]=member;op.members[member]=true;op.attempts[member]=1 end end
-  group=present
-  if #group==0 then error("Todos os jogadores sairam antes do envio.") end
+  for _,member in ipairs(group) do op.members[member]=true;op.attempts[member]=1 end
+  local api=SS:WaitForChild("NexoraCenas",15)
+  local flush=SS:WaitForChild("NexoraFichaFlush",15)
+  if not api or not flush then error("Atualize TokenServer e FichaServer antes de teleportar.") end
+  local state=api:Invoke("estado")
+  if not state.pronto then error("Cena nao esta pronta; dados anteriores preservados.") end
+  local saved,why=flush:Invoke()
+  if not saved then error(why or "Fichas nao salvas.") end
+  saved,why=api:Invoke("commit")
+  if not saved then error(why or "Cena nao salva.") end
+  -- Revalida o grupo apos as gravacoes; ninguem novo fica para tras silenciosamente.
+  local now=Players:GetPlayers()
+  if #now~=#group then error("Grupo mudou durante o salvamento. Tente novamente.") end
+  for _,member in ipairs(group) do if not alive(member) then error("Grupo mudou durante o salvamento.") end end
+  if active~=op or not master(p) then error("Operacao cancelada ou permissao alterada.") end
+  Context.register()
+  local route=Context.route(id)
   local options=Instance.new("TeleportOptions")
-  -- Um unico servidor reservado para o grupo, inclusive em retries.
-  local code=TS:ReserveServerAsync(id)
-  options.ReservedServerAccessCode=code
-  op.options=options;op.ticket=Context.create(id,group)
-  options:SetTeleportData({nexoraMap=401,ticket=op.ticket})
+  local code=nil
+  if route and route.code then
+   code=route.code;options.ReservedServerAccessCode=code
+  elseif route and route.job and route.job~="" then
+   options.ServerInstanceId=route.job;op.originalJob=route.job
+  else code=TS:ReserveServerAsync(id);options.ReservedServerAccessCode=code end
+  op.total=#group
+  op.options=options;op.ticket=Context.create(id,group,code)
+  options:SetTeleportData({nexoraMap=403,ticket=op.ticket})
   info(op,"O Mestre escolheu "..destination.nome..". Teleportando todos os jogadores...","inicio")
   local sent,why=pcall(function() TS:TeleportAsync(id,group,options) end)
   if not sent then
@@ -124,4 +154,4 @@ Players.PlayerRemoving:Connect(function(p)
  if op then op.members[p]=nil;task.delay(.5,function() if active==op and #left(op)==0 then finish(op,"Grupo saiu desta place.") end end) end
 end)
 script.Destroying:Connect(function() if active then finish(active,"Map encerrado.") end end)
-print("[Nexora] Map V4.0.2: places do Universe e teleporte coletivo pelo Mestre.")
+print("[Nexora] Map V4.0.3: salvamento antes da viagem e retorno por rota da sessao.")

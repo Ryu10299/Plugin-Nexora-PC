@@ -1,4 +1,4 @@
--- Nexora V4.0 | LocalScript: CamGui em StarterPlayer > StarterPlayerScripts
+-- Nexora V4.0.3 | LocalScript: CamGui em StarterPlayer > StarterPlayerScripts
 -- Barra rapida pequena ao lado de Guide; board CAM com Balancar e Zoom.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
@@ -59,6 +59,8 @@ local moveInputs={}
 local lookTouch=nil
 local touchLast=nil
 local targetPose=nil
+local smoothPose=nil
+local smoothFov=70
 local targetFov=70
 local lastSend=0
 local lastAvatarSend=0
@@ -91,14 +93,14 @@ local function terminar()
   if not subject or not subject.Parent then subject=p.Character and p.Character:FindFirstChildOfClass("Humanoid") end
   cam.CameraSubject=subject;cam.CameraType=saved.tipo
  end
- saved=nil;keys={};touchMove={};moveInputs={};mouseLook=false;lookTouch=nil;touchLast=nil;targetPose=nil
+ saved=nil;keys={};touchMove={};moveInputs={};mouseLook=false;lookTouch=nil;touchLast=nil;targetPose=nil;smoothPose=nil
 end
 local function aplicar(d)
  if type(d)~="table" or d.erro then if d and d.erro then status.Text=d.erro end;return end
  local anterior=state.modo
  state=d
  if state.modo=="normal" then terminar() elseif not saved then iniciar() end
- if state.modo=="seguir" then balanco=0 end
+ if state.modo=="seguir" then balanco=0;if anterior~="seguir" then smoothPose=nil end end
  if state.pose then targetPose=state.pose;targetFov=state.fov or 70 end
  if anterior=="seguir" and controlador() and workspace.CurrentCamera then
   pos=workspace.CurrentCamera.CFrame.Position;pitch,yaw,roll=workspace.CurrentCamera.CFrame:ToOrientation()
@@ -248,7 +250,7 @@ UIS.InputChanged:Connect(function(input,processed)
 end)
 stateEvent.OnClientEvent:Connect(aplicar)
 frameEvent.OnClientEvent:Connect(function(cf,fov)
- if state.modo=="seguir" and typeof(cf)=="CFrame" then targetPose=cf;targetFov=fov end
+ if state.modo=="seguir" and typeof(cf)=="CFrame" then targetPose=cf;if type(fov)=="number" then targetFov=math.clamp(fov,1,120) end end
 end)
 Run:BindToRenderStep("NexoraCamera",Enum.RenderPriority.Camera.Value+1,function(dt)
  local cam=workspace.CurrentCamera;if not cam then return end
@@ -271,7 +273,13 @@ Run:BindToRenderStep("NexoraCamera",Enum.RenderPriority.Camera.Value+1,function(
  local jit=Vector3.new(lateral*.035*amp,(ciclo*.16+vertical*.025)*amp,0)
 
  if state.modo=="seguir" then
-  if targetPose then cam.CFrame=targetPose;cam.FieldOfView=targetFov;cam.Focus=targetPose*CFrame.new(0,0,-20) end
+  if targetPose then
+   if not smoothPose or (smoothPose.Position-targetPose.Position).Magnitude>120 then smoothPose=targetPose;smoothFov=targetFov end
+   local alpha=1-math.exp(-14*math.min(dt,.1))
+   smoothPose=smoothPose:Lerp(targetPose,alpha)
+   smoothFov=smoothFov+(targetFov-smoothFov)*alpha
+   cam.CFrame=smoothPose;cam.FieldOfView=smoothFov;cam.Focus=smoothPose*CFrame.new(0,0,-20)
+  end
   return
  end
  if _G.Nexora_PistaAberta or _G.Nexora_UIBloqueada or _G.Nexora_MovendoPeca then
