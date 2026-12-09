@@ -57,7 +57,6 @@ local testePericia = garantir("TestePericia", "RemoteFunction")
 local pedirFicha = garantir("PedirFicha", "RemoteFunction")
 local mudarFicha = garantir("MudarFicha", "RemoteEvent")
 local fichaAtualizada = garantir("FichaAtualizada", "RemoteEvent")
-local fichaSalvamento = garantir("FichaSalvamento", "RemoteEvent")
 local eventoIntencao = garantir("Intencao", "RemoteEvent")
 local eventoAviso = garantir("AvisoIntencao", "RemoteEvent")
 local turnoDados=garantir("TurnoDados","RemoteFunction")
@@ -101,10 +100,6 @@ local estadoGravacao={}
 local revisoes={}
 local encerrando=false
 local prazoFechar=nil
-local function avisarGravacao(key)
- local state=estadoGravacao[key]
- if state then fichaSalvamento:FireAllClients({chave=key,estado=state.estado,revisao=state.revisao}) end
-end
 local function copiarDados(v)
  if type(v)~="table" then return v end
  local r={};for k,x in pairs(v) do r[k]=copiarDados(x) end;return r
@@ -130,11 +125,9 @@ local function iniciarGravacao(key,q)
     if not q.pendente then q.pendente=job end
     estadoGravacao[key]={estado="erro",erro=tostring(err),revisao=job.revisao}
     warn("[Nexora] Falha ao salvar "..key.."; snapshot preservado para nova tentativa: "..tostring(err))
-    avisarGravacao(key)
     q.trabalhando=false;return
    end
    estadoGravacao[key]={estado="salvo",revisao=job.revisao}
-   avisarGravacao(key)
   end
   q.trabalhando=false
   if not q.pendente then gravacoes[key]=nil end
@@ -147,7 +140,6 @@ local function gravar(key,dados)
  local q=gravacoes[key] or {};gravacoes[key]=q
  q.pendente={dados=copiarDados(dados),revisao=rev}
  estadoGravacao[key]={estado="salvando",revisao=rev}
- avisarGravacao(key)
  iniciarGravacao(key,q)
  return rev
 end
@@ -413,7 +405,6 @@ local function dadosCliente(alvo)
  local f=fichas[alvo];if not f then return nil end
  local d=copiarDados(f);d.perfis=nil;d._perfil=f.intencao and "transformada" or "normal";d._carregando=carregandoFichas[alvo]==true;d._erroLeitura=erroLeituraFichas[alvo]==true
  local k=ehInimigo(alvo) and ("inimigos_"..tostring(alvo.dono)) or chave(alvo)
- d._salvamentoKey=k
  d._salvamento=estadoGravacao[k] and estadoGravacao[k].estado or (store and "sincronizado" or "semDataStore")
  return d
 end
@@ -429,11 +420,14 @@ local function enviarPara(destino)
 	end
 end
 
-local saveAgendado={} -- mantido para limpeza compativel
+local saveAgendado={}
 local function agendarSalvar(p)
- -- Cada alteracao validada entrega imediatamente um snapshot a fila.
- -- Gravacoes sao serializadas e alteracoes rapidas pendentes sao consolidadas.
- if fichas[p] then return salvarFicha(p,fichas[p]) end
+ if saveAgendado[p] then return end
+ saveAgendado[p]=true
+ task.delay(1.5,function()
+  saveAgendado[p]=nil
+  if fichas[p] then salvarFicha(p,fichas[p]) end
+ end)
 end
 
 local function aplicarMudanca(p, campo, valor)
@@ -725,8 +719,8 @@ mudarFicha.OnServerEvent:Connect(function(p, campo, valor, id)
 	if type(campo) ~= "string" or campo=="combate" or carregandoFichas[p] then return end
 	local ok, err = pcall(function()
 		if aplicarMudanca(p, campo, valor) then
+			enviarPara(p)   -- so o dono da ficha recebe o eco
 			agendarSalvar(p)
-   enviarPara(p) -- eco inclui estado da gravacao
 		end
 	end)
 	if not ok then
@@ -784,7 +778,7 @@ do
   if nome=="Iniciativa" then registrarIniciativa(alvo,f,resultado) end
   table.insert(f.rolagens,1,resultado)
   while #f.rolagens>10 do table.remove(f.rolagens) end
-  agendarSalvar(alvo);enviarPara(alvo)
+  enviarPara(alvo);agendarSalvar(alvo)
   return {resultado=resultado,rolagens=f.rolagens,id=alvo.UserId}
  end
  Players.PlayerRemoving:Connect(function(p) ultima[p]=nil end)
@@ -819,7 +813,7 @@ do
    if type(data.id)~="string" or not ({[-5]=true,[-1]=true,[1]=true,[5]=true})[data.delta] then return {erro="Alteracao invalida."} end
    for _,b in ipairs(f.barras) do if b.id==data.id then
     b.atual=math.clamp(b.atual+data.delta,0,b.maximo)
-    agendarSalvar(alvo);enviarPara(alvo);return {barras=Regras.copiar(f.barras)}
+    enviarPara(alvo);agendarSalvar(alvo);return {barras=Regras.copiar(f.barras)}
    end end
    return {erro="Barra inexistente."}
   end
@@ -842,7 +836,7 @@ do
     local item=Regras.sanearHabilidades({{id=id,nome=nome,bio=data.bio}})[1]
     if idx and acao=="habilidadeSalvar" then f.habilidades[idx]=item else table.insert(f.habilidades,item) end
    end
-   agendarSalvar(alvo);enviarPara(alvo);return {habilidades=Regras.copiar(f.habilidades)}
+   enviarPara(alvo);agendarSalvar(alvo);return {habilidades=Regras.copiar(f.habilidades)}
   end
   if acao=="ritualAdicionar" or acao=="ritualSalvar" then
    for _,campo in ipairs({"dano","danoDiscente","danoVerdadeiro"}) do
@@ -861,14 +855,14 @@ do
     if not ridx then return {erro="Ritual inexistente."} end
     local item=Regras.ritualItem(data);item.id=f.rituais[ridx].id;f.rituais[ridx]=item
    end
-   agendarSalvar(alvo);enviarPara(alvo);return {rituais=f.rituais}
+   enviarPara(alvo);agendarSalvar(alvo);return {rituais=f.rituais}
   end
   if acao=="ritualApagar" then
    local ridx
    for i,v in ipairs(f.rituais) do if v.id==data.id then ridx=i;break end end
    if not ridx then return {erro="Ritual inexistente."} end
    table.remove(f.rituais,ridx)
-   agendarSalvar(alvo);enviarPara(alvo);return {rituais=f.rituais}
+   enviarPara(alvo);agendarSalvar(alvo);return {rituais=f.rituais}
   end
   local idx
   for i,v in ipairs(f.combate) do if v.id==data.id then idx=i;break end end
@@ -882,7 +876,7 @@ do
    if not idx then return {erro="Item inexistente."} end
    table.remove(f.combate,idx)
   else return {erro="Acao invalida."} end
-  agendarSalvar(alvo);enviarPara(alvo);return {itens=f.combate}
+  enviarPara(alvo);agendarSalvar(alvo);return {itens=f.combate}
  end
  rolarCombate.OnServerInvoke=function(autor,acao,data,id)
   local alvo=alvoAutorizado(autor,id)
@@ -921,7 +915,7 @@ do
   else return {erro="Acao invalida."} end
   ultima[autor]=now;res.instante=os.time()
   table.insert(f.rolagens,1,res);while #f.rolagens>10 do table.remove(f.rolagens) end
-  agendarSalvar(alvo);enviarPara(alvo)
+  enviarPara(alvo);agendarSalvar(alvo)
   return {resultado=res,rolagens=f.rolagens,id=alvo.UserId}
  end
  Players.PlayerRemoving:Connect(function(p) ultima[p]=nil end)
@@ -988,27 +982,3 @@ game:BindToClose(function()
  end
  if next(gravacoes) then warn("[Nexora] Encerramento com gravacoes pendentes; confira API Services.") end
 end)
-
--- Barreira de persistencia antes de Map trocar de place.
-local storage=game:GetService("ServerStorage")
-local flushApi=storage:FindFirstChild("NexoraFichasFlush")
-if flushApi and not flushApi:IsA("BindableFunction") then flushApi:Destroy();flushApi=nil end
-if not flushApi then flushApi=Instance.new("BindableFunction");flushApi.Name="NexoraFichasFlush";flushApi.Parent=storage end
-flushApi.OnInvoke=function(group)
- if type(group)~="table" then return {erro="Grupo invalido."} end
- local pending={};local limit=os.clock()+18
- for _,p in ipairs(group) do
-  if p:GetAttribute("NexoraPapel")=="Player" then
-   if carregandoFichas[p] or erroLeituraFichas[p] or not fichas[p] then return {erro="Ficha de "..p.Name.." ainda nao esta pronta para transferir."} end
-   local rev=salvarFicha(p,fichas[p]);if not rev then return {erro="DataStore indisponivel: ficha nao confirmada."} end
-   table.insert(pending,{key=chave(p),rev=rev})
-  end
- end
- for _,job in ipairs(pending) do
-  local remaining=limit-os.clock()
-  if remaining<=0 then return {erro="Salvamento pendente; aguarde e tente teleportar novamente."} end
-  local ok,err=esperarGravacao(job.key,job.rev,remaining)
-  if not ok then return {erro=err} end
- end
- return {ok=true}
-end

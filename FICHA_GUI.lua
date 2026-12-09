@@ -742,22 +742,32 @@ local function salvar(campo, valor)
 		mudarFicha:FireServer(campo, valor, alvoFicha)
 	end)
 
- if not ok then status.Text="falhou ao enviar";status.TextColor3=COR.ruim end
-
+	task.delay(0.4, function()
+		salvando = false
+		status.Text = ok and "enviado" or "falhou ao enviar"
+		status.TextColor3 = ok and COR.ok or COR.ruim
+	end)
 end
 
--- Nenhum botao global de salvar: resultado vem da fila de persistencia.
-local saveRemote=remotes:WaitForChild("FichaSalvamento",15)
-local ultimaRevisao={}
-if saveRemote then saveRemote.OnClientEvent:Connect(function(d)
- if type(d)~="table" then return end
- local key=ficha._salvamentoKey or ("ficha_"..tostring(alvoFicha))
- if d.chave~=key or (d.revisao or 0)<(ultimaRevisao[key] or 0) then return end
- ultimaRevisao[key]=d.revisao or 0
- ficha._salvamento=d.estado
- status.Text=d.estado=="salvo" and "salvo na nuvem" or d.estado=="erro" and "nao salvo: nova tentativa automatica" or "salvando..."
- status.TextColor3=d.estado=="salvo" and COR.ok or d.estado=="erro" and COR.ruim or COR.fraco
-end) end
+local saveConfirmBusy=false
+local btnSalvarNuvem=criar("TextButton",{Name="SalvarFichaNuvem",AnchorPoint=Vector2.new(1,1),Position=UDim2.new(1,0,1,-14),Size=UDim2.fromOffset(130,28),Text="Salvar ficha",BackgroundColor3=COR.card,TextColor3=COR.branco,TextSize=11,Font=Enum.Font.GothamMedium,BorderSizePixel=0,ZIndex=12},painel)
+canto(6,btnSalvarNuvem)
+btnSalvarNuvem.Activated:Connect(function()
+ if saveConfirmBusy or ficha._carregando or (souMestre and listaVisivel) then return end
+ saveConfirmBusy=true;btnSalvarNuvem.Text="Salvando..."
+ local focused=UIS:GetFocusedTextBox()
+ if focused then focused:ReleaseFocus() end
+ local saveId=alvoFicha;local saveCampos={nome=campoNome.Text,origem=campoOrigem.Text}
+ task.wait(.15)
+ local ctl=remotes:FindFirstChild("ConfirmarSalvarFicha")
+ local ok,result=pcall(function()
+  if not ctl then error("Atualize FichaServer.") end
+  return ctl:InvokeServer(saveId,saveCampos)
+ end)
+ status.Text=ok and type(result)=="table" and result.salvo and "salvo na nuvem" or (ok and type(result)=="table" and result.erro or "falha ao confirmar salvamento")
+ status.TextColor3=ok and type(result)=="table" and result.salvo and COR.ok or COR.ruim
+ saveConfirmBusy=false;btnSalvarNuvem.Text="Salvar ficha"
+end)
 
 --==============================================================
 -- ABRIR / FECHAR (o coracao do problema)
@@ -847,7 +857,7 @@ campoNome:GetPropertyChangedSignal("Text"):Connect(function()
  if UIS:GetFocusedTextBox()~=campoNome then return end
  nomeEditSeq=nomeEditSeq+1
  local seq=nomeEditSeq;local id=alvoFicha
- task.delay(.35,function()
+ task.delay(1,function()
   if seq==nomeEditSeq and id==alvoFicha and campoNome.Parent and UIS:GetFocusedTextBox()==campoNome then mudarTexto("nome",campoNome) end
  end)
 end)
@@ -989,8 +999,7 @@ local function aplicar(d)
 	if type(d) ~= "table" then return end
 	carregou = d._carregando~=true
  ficha._carregando=d._carregando==true;ficha._erroLeitura=d._erroLeitura==true
- ficha._salvamentoKey=d._salvamentoKey;ficha._salvamento=d._salvamento
- status.Text=ficha._carregando and "carregando ficha..." or (ficha._erroLeitura and "falha na leitura: salvamento bloqueado" or (d._salvamento=="semDataStore" and "sem DataStore: dados so na sessao" or d._salvamento=="erro" and "nao salvo: confira API Services" or d._salvamento=="salvo" and "salvo na nuvem" or d._salvamento=="salvando" and "salvando..." or "sincronizado (servidor)"))
+ status.Text=ficha._carregando and "carregando ficha..." or (ficha._erroLeitura and "falha na leitura: salvamento bloqueado" or (d._salvamento=="semDataStore" and "sem DataStore: dados so na sessao" or d._salvamento=="erro" and "nao salvo: confira API Services" or d._salvamento=="salvo" and "salvo na nuvem" or "sincronizado (servidor)"))
 	ficha.nome = tostring(d.nome or "")
 	ficha.origem = tostring(d.origem or "")
 	ficha.classe = tostring(d.classe or "")
@@ -1147,7 +1156,13 @@ local function salvarTabela(campo, valor)
 end
 
 _G.Ordem_SalvarExtra = function(campo, valor)
- salvar(campo,valor)
+ if ficha._carregando then status.Text="carregando ficha...";return end
+	status.Text = "salvando..."
+	pcall(function() mudarFicha:FireServer(campo, valor, alvoFicha) end)
+	task.delay(0.4, function()
+		status.Text = "enviado"
+		status.TextColor3 = COR.ok
+	end)
 end
 
 -- dados ---------------------------------------------------------
@@ -1188,9 +1203,9 @@ end
 construirBarras=function()
  ficha.barras=Regras.sanearBarras(ficha.barras)
  local y=0
- recursoBtn(abaConteudo,"EditarBarras",barrasEditando and "Concluir" or "Editar",UDim2.new(1,-92,0,y),UDim2.fromOffset(88,28),function()
+ recursoBtn(abaConteudo,"EditarBarras",barrasEditando and "Cancelar" or "Editar",UDim2.new(1,-92,0,y),UDim2.fromOffset(88,28),function()
   if barrasEditando then
-   -- As alteracoes ja foram salvas automaticamente; concluir apenas fecha.
+   if barrasOriginais then ficha.barras=Regras.copiar(barrasOriginais) end
    barrasOriginais=nil
   else barrasOriginais=Regras.copiar(ficha.barras) end
   barrasEditando=not barrasEditando
@@ -1210,7 +1225,7 @@ construirBarras=function()
    if b.id~="vida" and b.id~="determinacao" then
     local remover=recursoBtn(abaConteudo,"ApagarBarra_"..b.id,"Apagar",UDim2.new(.72,2,0,yy),UDim2.new(.28,-6,0,28),function()
      for j,v in ipairs(campos) do copia[j].nome=v.nome.Text;copia[j].atual=tonumber(v.atual.Text) or 0;copia[j].maximo=tonumber(v.maximo.Text) or 0 end
-     table.remove(copia,i);ficha.barras=Regras.sanearBarras(copia);salvarTabela("barras",ficha.barras)
+     table.remove(copia,i);ficha.barras=Regras.sanearBarras(copia)
      limparAba();local h=construirBarras();abaConteudo.CanvasSize=UDim2.fromOffset(0,h)
     end)
     remover.TextColor3=COR.ruim
@@ -1219,25 +1234,26 @@ construirBarras=function()
    local atual=field("BarraAtual_"..b.id,b.atual,0,.5,yy+48)
    local maximo=field("BarraMaximo_"..b.id,b.maximo,.5,.5,yy+48)
    campos[i]={nome=nome,atual=atual,maximo=maximo}
-   local function autoBarra()
-    for j,v in ipairs(campos) do
-     copia[j].nome=v.nome.Text
-     copia[j].maximo=Regras.inteiro(v.maximo.Text,0,1000000,copia[j].maximo)
-     copia[j].atual=Regras.inteiro(v.atual.Text,0,copia[j].maximo,copia[j].atual)
-    end
-    ficha.barras=Regras.sanearBarras(copia);salvarTabela("barras",ficha.barras)
-   end
-   nome.FocusLost:Connect(autoBarra);atual.FocusLost:Connect(autoBarra);maximo.FocusLost:Connect(autoBarra)
   end
   for i,b in ipairs(copia) do row(b,i) end
   y=y+#copia*90
-  recursoBtn(abaConteudo,"AdicionarBarra","+ Barra",UDim2.new(0,0,0,y),UDim2.new(1,0,0,30),function()
+  recursoBtn(abaConteudo,"SalvarBarras","Salvar",UDim2.new(0,0,0,y),UDim2.new(.5,-4,0,30),function()
+   for i,v in ipairs(campos) do
+    copia[i].nome=v.nome.Text
+    copia[i].maximo=Regras.inteiro(v.maximo.Text,0,1000000,copia[i].maximo)
+    copia[i].atual=Regras.inteiro(v.atual.Text,0,copia[i].maximo,copia[i].atual)
+   end
+   barrasEditando=false;barrasOriginais=nil;ficha.barras=Regras.sanearBarras(copia)
+   salvarTabela("barras",ficha.barras)
+   if _G.Nexora_AbasAtualizar then _G.Nexora_AbasAtualizar() end
+  end)
+  recursoBtn(abaConteudo,"AdicionarBarra","+ Barra",UDim2.new(.5,4,0,y),UDim2.new(.5,-4,0,30),function()
    if #copia>=12 then mostrarAviso("Limite de 12 barras.");return end
    -- Conserva os campos digitados enquanto acrescenta outra linha.
    for i,v in ipairs(campos) do copia[i].nome=v.nome.Text;copia[i].atual=tonumber(v.atual.Text) or 0;copia[i].maximo=tonumber(v.maximo.Text) or 0 end
    local id="barra_"..tostring(os.clock()).."_"..tostring(#copia+1)
    table.insert(copia,{id=id,nome="Nova barra",atual=0,maximo=0})
-   ficha.barras=copia;salvarTabela("barras",ficha.barras)
+   ficha.barras=copia
    limparAba();construirBarras()
    abaConteudo.CanvasSize=UDim2.fromOffset(0,80+#copia*90)
   end)
@@ -1664,9 +1680,14 @@ local function construirRituais()
 		canto(6,campos.bio)
 		criar("UIPadding", { PaddingLeft = UDim.new(0,6), PaddingRight = UDim.new(0,6), PaddingTop = UDim.new(0,4), PaddingBottom = UDim.new(0,4) }, campos.bio)
 		y = y + 128
-        local function autoRitual()
-            if not campos.nome.Parent or ritualEditando~=item.id then return false end
-            if elemento=="" or alcance=="" then status.Text="complete Elemento e Alcance para salvar automaticamente";return false end
+		local salvar = botao(scroll, { Position = UDim2.fromOffset(2,y), Size = UDim2.new(.5,-6,0,32), Text = "Salvar", TextSize = 12, Font = Enum.Font.GothamBold, BackgroundColor3 = COR.ciano, TextColor3 = COR.fundo })
+		salvar.ZIndex = 25
+		local cancelar = botao(scroll, { Position = UDim2.new(.5,4,0,y), Size = UDim2.new(.5,-6,0,32), Text = "Cancelar", TextSize = 12, Font = Enum.Font.GothamBold, BackgroundColor3 = COR.card2 })
+		cancelar.ZIndex = 25
+		scroll.CanvasSize = UDim2.fromOffset(0,y+42)
+		salvar.Activated:Connect(function()
+			if elemento == "" then mostrarAviso("Escolha o Elemento do ritual."); return end
+			if alcance == "" then mostrarAviso("Escolha o Alcance do ritual."); return end
 			local data = {
 				id = item.id, nome = campos.nome.Text, dano = campos.dano.Text,
 				elemento = elemento, circulo = circulo, execucao = execucao, alcance = alcance,
@@ -1675,18 +1696,14 @@ local function construirRituais()
 				pericia = "Ocultismo", danoDiscente = campos.dd.Text, danoVerdadeiro = campos.dv.Text,
 				bio = campos.bio.Text,
 			}
-            return editarRitual("ritualSalvar",data)
-        end
-        for _,field in pairs(campos) do field.FocusLost:Connect(autoRitual) end
-        for _,child in ipairs(scroll:GetDescendants()) do
-            if child:IsA("TextButton") and child.Name:match("^Opcao") then child.Activated:Connect(autoRitual) end
-        end
-        local concluir=botao(scroll,{Position=UDim2.fromOffset(2,y),Size=UDim2.new(1,-6,0,32),Text="Concluir",TextSize=12,Font=Enum.Font.GothamBold,BackgroundColor3=COR.ciano,TextColor3=COR.fundo})
-        concluir.ZIndex=25
-        concluir.Activated:Connect(function()
-            if autoRitual() then ritualEditando=nil;ritualExpandido=item.id;limparAba();construirRituais() end
-        end)
-        scroll.CanvasSize=UDim2.fromOffset(0,y+42)
+			if editarRitual("ritualSalvar",data) then
+				ritualEditando = nil; ritualExpandido = item.id
+				limparAba(); construirRituais()
+			end
+		end)
+		cancelar.Activated:Connect(function()
+			ritualEditando = nil; limparAba(); construirRituais()
+		end)
 	end
 
 	-- ---------------- editor ou lista ----------------
@@ -1854,19 +1871,12 @@ construirCombate=function()
    end
    fields.bio=uiBio(abaConteudo,"ItemBiografia","Biografia",508,item.bio,100)
    local function redraw() limparAba();construirCombate() end
-   local function autoItem()
-    if not fields.nome.Parent or combateEditando~=item.id then return false end
+   uiButton(abaConteudo,"Salvar",0,634,.5,function()
     local data={id=item.id,pericia=selected}
     for k,t in pairs(fields) do data[k]=t.Text end
-    return editarItem("salvar",data)
-   end
-   for _,field in pairs(fields) do field.FocusLost:Connect(autoItem) end
-   for _,child in ipairs(choices:GetChildren()) do
-    if child:IsA("TextButton") then child.Activated:Connect(autoItem) end
-   end
-   uiButton(abaConteudo,"Concluir",0,634,1,function()
-    if autoItem() then combateEditando=nil;combateExpandido=item.id;redraw() end
+    if editarItem("salvar",data) then combateEditando=nil;combateExpandido=item.id;redraw() end
    end)
+   uiButton(abaConteudo,"Cancelar",.5,634,.5,function() combateEditando=nil;redraw() end)
    return
   end
   combateEditando=nil
@@ -2026,14 +2036,12 @@ construirHabilidades=function()
   if it then
    local nome=uiField(abaConteudo,"HabilidadeNome","Nome",0,it.nome)
    local bio=uiBio(abaConteudo,"HabilidadeBiografia","Biografia",60,it.bio,200)
-   local function autoHabilidade()
-    if not nome.Parent or habilidadeEditando~=it.id then return false end
-    return habilidadeAcao("habilidadeSalvar",{id=it.id,nome=nome.Text,bio=bio.Text})
-   end
-   nome.FocusLost:Connect(autoHabilidade);bio.FocusLost:Connect(autoHabilidade)
-   uiButton(abaConteudo,"Concluir",0,288,1,function()
-    if autoHabilidade() then habilidadeEditando=nil;habilidadeExpandida=it.id;limparAba();construirHabilidades() end
+   uiButton(abaConteudo,"Salvar",0,288,.5,function()
+    if habilidadeAcao("habilidadeSalvar",{id=it.id,nome=nome.Text,bio=bio.Text}) then
+     habilidadeEditando=nil;habilidadeExpandida=it.id;limparAba();construirHabilidades()
+    end
    end)
+   uiButton(abaConteudo,"Cancelar",.5,288,.5,function() habilidadeEditando=nil;limparAba();construirHabilidades() end)
    abaConteudo.CanvasSize=UDim2.fromOffset(0,328);return
   end
   habilidadeEditando=nil
