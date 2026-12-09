@@ -1,4 +1,4 @@
--- Nexora V4.0.3 | LocalScript MapGui em StarterPlayerScripts
+-- Nexora V4.0.1 | LocalScript MapGui em StarterPlayerScripts
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
@@ -49,7 +49,7 @@ end
 local function teleport(place)
  if busy or data.teleportando then status.Text="Um teleporte ja esta em andamento.";return end
  if place.atual then status.Text="Voce ja esta nesta place.";return end
- local panel=box("Teleportar todos?","Enviar todos os jogadores deste servidor para “"..place.nome.."”? A cena e as fichas serao salvas antes da viagem. Se este mapa ja foi visitado, sera tentado o servidor da mesma sessao.")
+ local panel=box("Teleportar todos?","Enviar todos os jogadores deste servidor para “"..place.nome.."”? O grupo entrara em um servidor reservado do destino.")
  button(panel,"AceitarMapa","Teleportar todos",UDim2.new(0,14,1,-58),UDim2.new(.5,-21,0,42),function()
   if busy then return end
   closeModal();busy=true;status.Text="Preparando teleporte..."

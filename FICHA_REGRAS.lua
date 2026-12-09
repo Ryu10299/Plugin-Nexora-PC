@@ -1,4 +1,4 @@
--- Nexora V4.0.3
+-- Nexora V4.0
 -- TIPO: ModuleScript | ONDE: ReplicatedStorage | NOME: FichaRegras
 -- Regras compartilhadas: atributos, pericias, fotos, combate e historico.
 local R={}
@@ -236,16 +236,6 @@ function R.teste(f,nome,rng)
  return {pericia=nome,atributo=regra.atributo,dados=dados,maior=maior,bonus=bonus,total=maior+bonus,lados=20,critico=maior==20,instante=os.time()}
 end
 
-function R.testeAtributo(f,nome,rng)
- local valid=false
- for _,n in ipairs(R.atributos) do if n==nome then valid=true end end
- if not valid then return nil,"Atributo invalido." end
- local qtd=R.inteiro((f.atributos or {})[nome],1,100,1)
- local dados={};local maior=0
- for i=1,qtd do local d=R.inteiro(rng(1,20),1,20,1);dados[i]=d;maior=math.max(maior,d) end
- return {pericia=nome,atributo=nome,dados=dados,maior=maior,bonus=0,total=maior,lados=20,critico=maior==20,instante=os.time()}
-end
-
 function R.sanearDados(t)
  local out={}
  for _,v in ipairs(type(t)=="table" and t or {}) do
@@ -281,10 +271,10 @@ function R.sanearHistorico(t)
     table.insert(out,{tipo="ritual",nome=R.limpo(it.nome,60) or "Ritual",formula=R.limpo(it.formula,30) or "",danoDados=R.sanearDados(it.danoDados),total=R.inteiro(it.total,-999999999,999999999,0),instante=inst,critico=false})
    elseif it.tipo=="dado" then
     table.insert(out,{tipo="dado",nome=R.limpo(it.nome,30) or "Dados",formula=R.limpo(it.formula,60) or "",dadoDados=R.sanearDados(it.dadoDados),total=R.inteiro(it.total,-999999999,999999999,0),instante=inst})
-   elseif (R.pericias[it.pericia] or table.find(R.atributos,it.pericia)) and type(it.dados)=="table" then
+   elseif R.pericias[it.pericia] and type(it.dados)=="table" then
     local dados={};local maior=0
     for _,d in ipairs(it.dados) do if #dados>=100 then break end;d=R.inteiro(d,1,20,1);table.insert(dados,d);maior=math.max(maior,d) end
-    if #dados>0 then local bonus=R.inteiro(it.bonus,0,99,0);table.insert(out,{pericia=it.pericia,atributo=R.pericias[it.pericia] and R.pericias[it.pericia].atributo or it.pericia,dados=dados,maior=maior,bonus=bonus,total=maior+bonus,lados=20,critico=maior==20,instante=inst}) end
+    if #dados>0 then local bonus=R.inteiro(it.bonus,0,99,0);table.insert(out,{pericia=it.pericia,atributo=R.pericias[it.pericia].atributo,dados=dados,maior=maior,bonus=bonus,total=maior+bonus,lados=20,critico=maior==20,instante=inst}) end
    end
   end
  end
@@ -412,7 +402,7 @@ function R.sanearPerfil(t)
  f.rolagens=R.sanearHistorico(t.rolagens);f.foto=R.foto(t.foto);f.combate=R.sanearCombate(t.combate);f.rituais=R.sanearRituais(t.rituais)
  f.itens={};for _,it in ipairs(type(t.itens)=="table" and t.itens or {}) do
   if #f.itens>=40 then break end
-  if type(it)=="table" and R.limpo(it.n,24) then table.insert(f.itens,{n=R.limpo(it.n,24),q=R.inteiro(it.q,1,999,1),bio=type(it.bio)=="string" and it.bio:gsub("[%z\1-\8\11\12\14-\31]",""):sub(1,3000) or ""}) end
+  if type(it)=="table" and R.limpo(it.n,24) then table.insert(f.itens,{n=R.limpo(it.n,24),q=R.inteiro(it.q,1,999,1)}) end
  end
  f.atk=R.inteiro(t.atk,-50,99,0);f.inic=R.inteiro(t.inic,-50,99,0);f.dano=R.limpo(t.dano,20) or ""
  f.barras=R.sanearBarras(t.barras);f.habilidades=R.sanearHabilidades(t.habilidades)

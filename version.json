@@ -1,9 +1,9 @@
 {
   "product": "Nexora Tabletop",
-  "version": "4.0.3",
+  "version": "4.0.2",
   "channel": "stable",
   "minimum_installer_version": "1.1.0",
-  "release_notes": "Persistencia transacional de catalogos da sessao e cenas/posicoes por place; chaves antigas somente leitura; sem limite de 80 pecas por jogador (protecao total 300 mantida); abas Tokens/Modelos/Pistas sem Todos; seguir camera suavizado; clique em atributo rola seus d20; inventario expansivel com biografia e Editar/Salvar confirmado; fichas e cena salvas antes do teleporte; retorno pela rota original com alternativa reservada sem mudar destino apos saida de membro. Testes locais com APIs simuladas; Studio/multiplayer pendentes.",
+  "release_notes": "Bolinha apenas nos tokens; modelos ocultos dos Players ate revelacao do Mestre; biblioteca 3D sem aparecer no mapa; ficha com salvamento automatico por alteracao e confirmacao de nuvem, sem botao global Salvar.",
   "files": [
     {
       "name": "CAM_GUI",
