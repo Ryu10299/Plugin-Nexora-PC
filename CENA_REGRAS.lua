@@ -1,5 +1,5 @@
--- Nexora V4.0 | ModuleScript em ServerScriptService: CenaRegras
--- Serializacao de objetos cenicos, sem scripts/luzes. Referencias internas preservadas.
+-- Nexora V4.0.4 | ModuleScript em ServerScriptService: CenaRegras
+-- Serializacao de objetos cenicos, sem scripts. Referencias internas preservadas.
 local R={}
 local COMMON={"Archivable"}
 local GROUPS={
@@ -68,7 +68,7 @@ local function decode(x,objects)
  if x.k=="ref" then return objects[v] end
  return nil
 end
-local function skip(o) return o:IsA("LuaSourceContainer") or o:IsA("Light") or o:IsA("Camera") or o:IsA("Terrain") end
+local function skip(o) return o:IsA("LuaSourceContainer") or o:IsA("Camera") or o:IsA("Terrain") end
 function R.capture(roots)
  local ids={};local list={};local top={}
  local function visit(o,parent)

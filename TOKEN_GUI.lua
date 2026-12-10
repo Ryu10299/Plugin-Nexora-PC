@@ -1,4 +1,4 @@
--- Nexora V4.0 - pacote completo
+-- Nexora V4.0.4 - pacote completo
 --[[
 TIPO: LocalScript
 ONDE: StarterPlayer > StarterPlayerScripts
@@ -189,7 +189,7 @@ end
 local abrirSeletorCor=function() end
 local souMestre = false
 local minhaId = ""
-local pastaAtual = "TODAS"
+local pastaAtual = "Tokens"
 local cliquePista=nil
 local modo = nil            -- nil | "revelar" | "apagar" | "redim" | "luz"
 local selecionarRemote = remotes:WaitForChild("SelecionarToken",25)
@@ -525,10 +525,12 @@ local abrirMini
 local fecharMini
 local atualizarMini
 local arrasteBoard          -- arrastar imagem do board pro mapa
+local folderTargets={}
+local function catalogKey(kind,id) return (kind=="modelo" and "MDL:" or kind=="pista" and "PST:" or "")..tostring(id) end
 local pontoSolta            -- onde o mouse soltou (chao)
 local formulario
 local mini, miniAlvo, miniDrag
-local miniFiltro = "TODAS"
+local miniFiltro = "Tokens"
 local miniAba, miniAbas, miniGrade
 
 local function limparId(t)
@@ -583,11 +585,12 @@ atualizarContador = function()
 end
 
 atualizarAbas = function()
+ folderTargets={}
 	for _, c in ipairs(abas:GetChildren()) do
 		if c:IsA("TextButton") then c:Destroy() end
 	end
 
-	local lista = { "TODAS", "3DModelos", "Pistas" }
+	local lista = { "Tokens", "3DModelos", "Pistas" }
 	for _, n in ipairs(dados.pastas) do
 		table.insert(lista, n)
 	end
@@ -597,8 +600,8 @@ atualizarAbas = function()
 		local b = criar("TextButton", {
 			Name = "Aba_" .. i,
 			Size = UDim2.new(1,-6,0,32),
-			BackgroundColor3 = (nome=="TODAS" or nome=="3DModelos" or nome=="Pistas") and Color3.fromRGB(0,0,0) or corPasta((dados.cores or {})[nome]),
-			Text = nome=="TODAS" and "Todos" or (nome=="3DModelos" and "Modelos" or nome),
+			BackgroundColor3 = (nome=="Tokens" or nome=="3DModelos" or nome=="Pistas") and Color3.fromRGB(0,0,0) or corPasta((dados.cores or {})[nome]),
+			Text = nome=="Tokens" and "Tokens" or (nome=="3DModelos" and "Modelos" or nome),
 			TextColor3 = (dados.cores or {})[nome]=="Branca" and COR.fundo or COR.branco,
 			TextSize = 11,
    TextStrokeTransparency=1,
@@ -608,9 +611,10 @@ atualizarAbas = function()
 			LayoutOrder = i,
 		}, abas)
 		canto(5, b)
+  folderTargets[#folderTargets+1]={button=b,name=nome}
 		criar("UIStroke", { Color = ativo and COR.branco or COR.borda, Thickness = 1, Transparency = ativo and 0.4 or 0.65, ApplyStrokeMode=Enum.ApplyStrokeMode.Border }, b)
 
-  if nome~="TODAS" and nome~="3DModelos" and nome~="Pistas" then
+  if nome~="Tokens" and nome~="3DModelos" and nome~="Pistas" then
    b.TextXAlignment=Enum.TextXAlignment.Left;b.TextTruncate=Enum.TextTruncate.AtEnd
    criar("UIPadding",{PaddingLeft=UDim.new(0,5),PaddingRight=UDim.new(0,24)},b)
    local dots=criar("TextButton",{Name="OpcoesPasta",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,0,0,0),Size=UDim2.fromOffset(30,32),Text="...",BackgroundColor3=COR.card2,TextColor3=COR.ciano,TextSize=13,BorderSizePixel=0,ZIndex=3},b)
@@ -646,17 +650,19 @@ atualizarGrade = function()
 	end
 
 	local mostrando = {}
- if pastaAtual=="3DModelos" or pastaAtual=="TODAS" then
-  for _,nome in ipairs(dados.objetos or {}) do table.insert(mostrando,{id=nome,ref=nome,obj=true}) end
+ for _,nome in ipairs(dados.objetos or {}) do
+  if pastaAtual=="3DModelos" or dados.mapa[catalogKey("modelo",nome)]==pastaAtual then
+   table.insert(mostrando,{id=nome,ref=nome,obj=true})
+  end
  end
- if pastaAtual=="Pistas" or pastaAtual=="TODAS" then
-  for _,pista in ipairs(dados.pistas or {}) do
+ for _,pista in ipairs(dados.pistas or {}) do
+  if pastaAtual=="Pistas" or dados.mapa[catalogKey("pista",pista.id)]==pastaAtual then
    table.insert(mostrando,{id=pista.id,ref=pista.id,nome=pista.nome,modelo=pista.modelo,obj=true,pista=true})
   end
  end
  for _,t in ipairs(dados.tokens or {}) do
   local pasta=dados.mapa[t.id]
-  if pastaAtual=="TODAS" or pasta==pastaAtual then
+  if pastaAtual=="Tokens" or pasta==pastaAtual then
    table.insert(mostrando,{id=t.frente1:match("(%d+)"),ref=t.id,nome=t.nome})
   end
  end
@@ -665,7 +671,7 @@ atualizarGrade = function()
 		local vazio = criar("TextLabel", {
 			Size = UDim2.new(1, 0, 0, 40),
 			BackgroundTransparency = 1,
-			Text = (pastaAtual == "TODAS") and "sem tokens - clique em Adicionar" or "pasta vazia",
+			Text = (pastaAtual == "Tokens") and "sem tokens - clique em Adicionar" or "pasta vazia",
 			TextColor3 = COR.fraco,
 			TextSize = 10,
 			Font = Enum.Font.Gotham,
@@ -737,7 +743,7 @@ atualizarGrade = function()
 				and inp.UserInputType ~= Enum.UserInputType.Touch then return end
 			arrasteBoard = {
 				ref = item.ref,
-    obj = item.obj,pista=item.pista,
+    obj = item.obj,pista=item.pista,input=inp,
 				id = item.id,
 				x = inp.Position.X,
 				y = inp.Position.Y,
@@ -855,7 +861,7 @@ abrirMenuPasta = function(id,tipoItem)
 		end)
 		botaoMenu(p, 110, "Apagar pasta (os tokens ficam)", COR.ruim, function()
 			pecaControl:FireServer("delFolder", id)
-			if pastaAtual == id then pastaAtual = "TODAS" end
+			if pastaAtual == id then pastaAtual = "Tokens" end
 			fecharMenu()
 		end)
 		botaoMenu(p, 164, "Fechar", COR.fraco, fecharMenu)
@@ -878,19 +884,15 @@ abrirMenuPasta = function(id,tipoItem)
   botaoMenu(content,0,"Apagar pista do board",COR.ruim,function() pecaControl:FireServer("delPista",id);fecharMenu() end)
   offset=44
  end
- if tipoItem=="modelo" or tipoItem=="pista" then
-  criar("TextLabel",{Position=UDim2.fromOffset(12,offset),Size=UDim2.new(1,-24,0,76),Text="Remove do catalogo. Copias ja colocadas no mapa permanecem. Para apaga-las, use Apagar e clique na peca.",TextWrapped=true,TextSize=12,TextColor3=COR.branco,BackgroundTransparency=1},content)
-  botaoMenu(p,294,"Fechar",COR.fraco,fecharMenu)
-  return
- end
+
  botaoMenu(p,294,"Fechar",COR.fraco,fecharMenu)
 	local y = offset
-	local opcoes = { { "Sem pasta (Todas)", nil } }
+	local opcoes = { { "Sem pasta (catalogo)", nil } }
 	for _, n in ipairs(dados.pastas) do table.insert(opcoes, { n, n }) end
 
 	for _, op in ipairs(opcoes) do
 		botaoMenu(content, y, op[1], op[2] and COR.branco or COR.fraco, function()
-			pecaControl:FireServer("assign", id, op[2])
+			pecaControl:FireServer("assign", id, op[2],tipoItem or "token")
 			fecharMenu()
 		end)
 		y = y + 44
@@ -1791,6 +1793,7 @@ do
  end
 
  btnCriar.Activated:Connect(function()
+ if btnCriar.Text=="Salvar pendente" then pecaControl:FireServer("retrySave");return end
   local box=modal("Adicionar",360,souMestre and 236 or 180)
   local opcoes={{"Tokens",function() fecharCadastro();abrirCadastro() end},{"Modelos",function() modelo(false) end}}
   if souMestre then table.insert(opcoes,{"Pistas",function() modelo(true) end}) end
@@ -1809,6 +1812,7 @@ UIS.InputChanged:Connect(function(input)
 	local tipo = input.UserInputType
 	if tipo ~= Enum.UserInputType.MouseMovement and tipo ~= Enum.UserInputType.Touch then return end
 	local d = arrasteBoard
+ if tipo==Enum.UserInputType.Touch and d.input~=input then return end
 	if math.abs(input.Position.X - d.x) + math.abs(input.Position.Y - d.y) > 7 then
 		d.ativo = true
 	end
@@ -1818,7 +1822,8 @@ UIS.InputChanged:Connect(function(input)
 				Name = "FantasmaBoard",
 				Size = UDim2.fromOffset(54, 54),
 				BackgroundTransparency = 1,
-				Image = thumbDe(d.id),
+				Image = d.obj and "" or thumbDe(d.id),
+    BackgroundColor3=COR.ciano,
 				ScaleType = Enum.ScaleType.Fit,
 				ZIndex = 95,
 			}, gui)
@@ -1832,11 +1837,28 @@ UIS.InputEnded:Connect(function(input)
 	local tipo = input.UserInputType
 	if tipo ~= Enum.UserInputType.MouseButton1 and tipo ~= Enum.UserInputType.Touch then return end
 	local d = arrasteBoard
+ if tipo==Enum.UserInputType.Touch and d.input~=input then return end
 	arrasteBoard = nil
 	if d.fantasma then d.fantasma:Destroy() end
 	if not d.ativo then return end   -- clique curto nao cria nada
 
 	local px, py = input.Position.X, input.Position.Y
+ if not guideOverlay and not formulario then
+  for _,target in ipairs(folderTargets) do
+   local button=target.button
+   local pos,size=button.AbsolutePosition,button.AbsoluteSize
+   local ap,asz=abas.AbsolutePosition,abas.AbsoluteSize
+   if button.Visible and px>=ap.X and px<=ap.X+asz.X and py>=ap.Y and py<=ap.Y+asz.Y and px>=pos.X and px<=pos.X+size.X and py>=pos.Y and py<=pos.Y+size.Y then
+    local kind=d.pista and "pista" or (d.obj and "modelo" or "token")
+    local base=kind=="pista" and "Pistas" or (kind=="modelo" and "3DModelos" or "Tokens")
+    if target.name=="Tokens" or target.name=="3DModelos" or target.name=="Pistas" then
+     if target.name~=base then log("Use uma pasta personalizada ou o catalogo deste tipo.");return end
+     pecaControl:FireServer("assign",d.ref,nil,kind)
+    else pecaControl:FireServer("assign",d.ref,target.name,kind) end
+    log("Organizacao enviada; aguardando confirmacao do servidor.");return
+   end
+  end
+ end
 	if guideOverlay or formulario or sobreInterface(px, py) then
 		log("soltei em cima do board - token nao criado")
 		return
@@ -2207,7 +2229,11 @@ end)
 pecaAviso.OnClientEvent:Connect(function(d)
  if type(d)=="table" and d.redimRecusado and alcaArrasto and alcaArrasto.m==d.redimRecusado then alcaArrasto=nil end
 	if type(d)=="table" then
-  if d.cadastroOk or (d.modeloOk or d.pistaOk) then fecharCadastro()
+  if d.savePendente and avisoCadastro then
+   cadastroPendente=false;avisoCadastro.Text=d.erro or "Gravacao pendente. Tente salvar novamente antes de sair."
+   btnCriar.Text="Salvar pendente"
+  elseif d.saveConfirmado then btnCriar.Text="Adicionar";fecharCadastro()
+  elseif d.cadastroOk or (d.modeloOk or d.pistaOk) then btnCriar.Text="Adicionar";fecharCadastro()
   elseif (d.cadastroErro or (d.modeloErro or d.pistaErro)) and avisoCadastro then cadastroPendente=false;avisoCadastro.Text=d.erro or "Cadastro recusado." end
  end
  aplicarDados(d)
@@ -2257,6 +2283,7 @@ do
    {"Adicionar / arrastar card","Cadastre nome e faces. Arraste o card ao mapa para colocar diretamente, sem pedidos ao Mestre. Aceita Terrain, andares e pisos sem colisao."},
    {"Limpar","Exclusivo do Mestre: confirma antes de apagar todos os tokens e Models colocados no mapa. Preserva o catalogo."},
    {"Cam","Mestre: Players OFF/ON, Camera Livre e Seguir Camera. Player: Camera Livre se autorizado. O avatar invisivel acompanha a camera e reaparece no ponto final ao sair."},
+   {"Arrastar para pasta","Arraste tokens, modelos e pistas para uma pasta colorida. Soltar na aba do proprio tipo retira da pasta sem apagar o item."},
    {"Tres pontinhos","No card: organizar ou apagar do board. Na pasta: renomear ou apagar a pasta. Apagar pasta preserva os tokens."},
    {"Apagar / Revelar","Apagar no board remove uma peca do mapa. Revelar e exclusivo do Mestre. Vermelho: oculto; verde: revelado; azul: selecionado."},
    {"Red","Ative o modo e arraste uma das quatro bolinhas. Models mantem escala proporcional."},

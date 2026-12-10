@@ -1,4 +1,4 @@
--- Nexora V4.0 - pacote completo
+-- Nexora V4.0.5 - pacote completo
 --[[
 TIPO: Script
 ONDE: ServerScriptService
@@ -70,9 +70,16 @@ local rolarCombate=garantir("RolarCombate","RemoteFunction")
 --==============================================================
 local DataStoreService = game:GetService("DataStoreService")
 local store = nil
+local TransferContext=require(script.Parent:WaitForChild("TeleporteContexto"))
+local campaignScope=TransferContext.isPermanent() and TransferContext.storageKey() or nil
+local legacyStore=nil
+if campaignScope and game:GetService("ServerStorage"):GetAttribute("NexoraImportLegacyFichas")==true then
+ local ok,old=pcall(function() return DataStoreService:GetDataStore("OrdemFichas_v2") end)
+ if ok then legacyStore=old end
+end
 do
 	local ok, s = pcall(function()
-		return DataStoreService:GetDataStore("OrdemFichas_v2")
+		return DataStoreService:GetDataStore("OrdemFichas_v2",campaignScope or "global")
 	end)
 	if ok and s then
 		store = s
@@ -88,7 +95,14 @@ local function lerPersistido(key)
  local ok,value=false,nil
  for attempt=1,3 do
   ok,value=pcall(function() return store:GetAsync(key,options) end)
-  if ok then return true,value end
+  if ok then
+   if value==nil and legacyStore then
+    local imported,old=pcall(function() return legacyStore:GetAsync(key,options) end)
+    if not imported then return false,old end
+    value=old
+   end
+   return true,value
+  end
   if attempt<3 then task.wait(attempt) end
  end
  return false,value
@@ -378,7 +392,7 @@ local function sanearItens(t)
 			local n = limparTexto(it.n, 24)
 			local q = limitar(it.q, 0, 999, 1)
 			if n and q > 0 and #out < 40 then
-				table.insert(out, { n = n, q = q })
+				table.insert(out, { n = n, q = q, bio=type(it.bio)=="string" and it.bio:gsub("[%z\1-\8\11\12\14-\31]",""):sub(1,3000) or "" })
 			end
 		end
 	end
@@ -745,6 +759,7 @@ confirmarSave.OnServerInvoke=function(autor,id,campos)
  ultimoSave[autor]=now
  if type(campos)=="table" then
   for _,field in ipairs({"nome","origem"}) do if type(campos[field])=="string" then aplicarMudanca(alvo,field,campos[field]) end end
+  if type(campos.itens)=="table" then aplicarMudanca(alvo,"itens",campos.itens) end
  end
  local key=ehInimigo(alvo) and ("inimigos_"..tostring(alvo.dono)) or chave(alvo)
  local rev=salvarFicha(alvo,fichas[alvo])
@@ -772,7 +787,10 @@ do
   local f=fichas[alvo]
   if carregandoFichas[alvo] then return {erro="A ficha ainda esta carregando. Tente novamente."} end
   if not f then return {erro="Ficha indisponível."} end
-  local resultado,erro=Regras.teste(f,nome,math.random)
+  local isAttr=false
+  for _,attr in ipairs(Regras.atributos) do if attr==nome then isAttr=true end end
+  local resultado,erro
+  if isAttr then resultado,erro=Regras.testeAtributo(f,nome,math.random) else resultado,erro=Regras.teste(f,nome,math.random) end
   if not resultado then return {erro=erro} end
   ultima[autor]=now
   if nome=="Iniciativa" then registrarIniciativa(alvo,f,resultado) end
@@ -957,6 +975,21 @@ local function salvarTodasFichas()
    if not donosSalvos[p.dono] then donosSalvos[p.dono]=true;salvarInimigos(p.dono) end
   else salvarFicha(p,f) end
  end
+end
+local flush=game:GetService("ServerStorage"):FindFirstChild("NexoraFichaFlush")
+if not flush then flush=Instance.new("BindableFunction");flush.Name="NexoraFichaFlush";flush.Parent=game:GetService("ServerStorage") end
+flush.OnInvoke=function()
+ for p in pairs(fichas) do
+  if carregandoFichas[p] or erroLeituraFichas[p] then return false,"Ficha com leitura incompleta." end
+ end
+ for _,bank in pairs(bancosInimigos) do if bank.carregando or bank.erroLeitura then return false,"Banco de inimigos nao esta pronto." end end
+ salvarTodasFichas();salvarTurnos()
+ local deadline=os.clock()+20
+ while next(gravacoes) and os.clock()<deadline do
+  for key,q in pairs(gravacoes) do iniciarGravacao(key,q) end
+  task.wait(.1)
+ end
+ return next(gravacoes)==nil,"Nao foi possivel concluir as gravacoes das fichas."
 end
 local RunSave=game:GetService("RunService")
 local saveElapsed=0

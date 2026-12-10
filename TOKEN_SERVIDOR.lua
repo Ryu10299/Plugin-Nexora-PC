@@ -1,4 +1,4 @@
--- Nexora V4.0 - pacote completo
+-- Nexora V4.0.6 - pacote completo
 --[[
 TIPO: Script
 ONDE: ServerScriptService
@@ -17,7 +17,7 @@ local HttpService = game:GetService("HttpService")
 -- CONFIGURACAO
 --==============================================================
 local LIMITE_TOTAL = 300      -- maximo de pecas no mapa
-local LIMITE_JOGADOR = 80     -- maximo de pecas por jogador
+-- Sem limite de 80 pecas por jogador; permanece a protecao total do mapa.
 local PECA_W = 2.6            -- largura inicial da imagem (studs)
 local PECA_H = 3.8            -- altura inicial da imagem (studs)
 local COLIDE = true           -- pe do token com colisor (false = so visual)
@@ -69,6 +69,46 @@ local pedidosEvento=remote("PedidosColocacao","RemoteEvent")
 local pedidosDados=remote("PedidosColocacaoDados","RemoteFunction")
 local papeis = {}    -- [userId] = "Mestre" / "Player"
 local boards = {}    -- ["userId"] = { extras = {}, pastas = {}, mapa = {} }
+local Context=require(script.Parent:WaitForChild("TeleporteContexto"))
+local sessionKey=Context.storageKey()
+local migrationSnapshot=nil
+local sceneRevision=0
+local libraryStore=nil
+local libraryLoaded={};local libraryBusy={};local libraryOwners={};local librarySignatures={}
+local ensureMasterLibrary,saveMasterLibraries
+local function mergeList(old,new,key,deleted)
+ local out,seen={},{}
+ for _,item in ipairs(type(new)=="table" and new or {}) do
+  local id=item[key];if id~=nil and not (deleted and deleted[tostring(id)]) then out[#out+1]=item;seen[tostring(id)]=true end
+ end
+ for _,item in ipairs(type(old)=="table" and old or {}) do
+  local id=item[key];if id~=nil and not seen[tostring(id)] and not (deleted and deleted[tostring(id)]) then out[#out+1]=item;seen[tostring(id)]=true end
+ end
+ return out
+end
+local function mergeSources(old,new)
+ local list=mergeList(old,new,"nome")
+ local archived={}
+ for _,v in ipairs(list) do if v.original and v.oculto then archived[v.original]=math.max(archived[v.original] or 0,tonumber(v.stamp) or 0) end end
+ for _,v in ipairs(list) do if archived[v.nome] and (tonumber(v.stamp) or 0)<=archived[v.nome] then v.oculto=true end end
+ return list
+end
+local function mergeBoard(old,new)
+ old=type(old)=="table" and old or {};new=type(new)=="table" and new or {}
+ local out={};for k,v in pairs(new) do out[k]=v end
+ out.deletedTokens={};out.deletedPistas={}
+ for _,field in ipairs({"deletedTokens","deletedPistas"}) do
+  for k,v in pairs(old[field] or {}) do out[field][k]=v end
+  for k,v in pairs(new[field] or {}) do out[field][k]=v end
+ end
+ out.tokens=mergeList(old.tokens,new.tokens,"id",out.deletedTokens)
+ out.pistas=mergeList(old.pistas,new.pistas,"id",out.deletedPistas)
+ return out
+end
+local lastPositions={}
+local refreshPending=false
+local refreshReturn=function() end
+local transferCommitted=false
 local seq = 0
 local mudou = false
 
@@ -96,7 +136,7 @@ local function ehMestre(p)
 	return p:GetAttribute("NexoraPapel") == "Mestre"
 end
 
-local RESERVADAS={TODAS=true,Todos=true,["3DModelos"]=true,Modelos=true,Pistas=true}
+local RESERVADAS={Tokens=true,TODAS=true,Todos=true,["3DModelos"]=true,Modelos=true,Pistas=true}
 local CORES_PASTA={Vermelho=true,Roxo=true,["Amarelo Dourado"]=true,Cinza=true,Branca=true,Laranja=true,Verde=true,Azul=true,Rosa=true,Marrom=true,Turquesa=true,Preta=true}
 local movimentacoes={}
 local selecionados = {}
@@ -256,7 +296,7 @@ local function importar(p, id)
  if not certo then pecaAviso:FireClient(p, {erro="Model nao autorizado para importacao nesta experiencia."}); return false end
  pacote.Name = nome
  limparModelo(pacote)
- pacote:SetAttribute("AssetId", num);pacote:SetAttribute("CatalogoDono",p.UserId)
+ pacote:SetAttribute("AssetId", num);pacote:SetAttribute("CatalogoStamp",DateTime.now().UnixTimestampMillis);pacote:SetAttribute("CatalogoDono",p.UserId)
  pacote.Parent = pasta
  print("[OrdemP] Model importado: " .. nome)
  return true
@@ -264,6 +304,7 @@ end
 local function arquivarFonte(fonte,pista)
  local nome=fonte.Name
  local novo="__NX_"..HttpService:GenerateGUID(false)
+ fonte:SetAttribute("CatalogoStamp",DateTime.now().UnixTimestampMillis)
  fonte:SetAttribute("CatalogoOculto",true)
  fonte:SetAttribute("NomeCatalogoOriginal",nome)
  fonte.Name=novo
@@ -389,7 +430,6 @@ end
 
 local function criarPeca(p, tipo, valor, pos, w, h)
 	if #pecasFolder:GetChildren() >= LIMITE_TOTAL then return nil end
-	if contarDo(p) >= LIMITE_JOGADOR then return nil end
 	local m = montar(tipo, valor, pos, w, h, false, false, p.UserId)
  m:SetAttribute("MovimentoLivre",ehMestre(p))
 	mudou = true
@@ -426,8 +466,11 @@ end
 -- SALVAR / CARREGAR
 --==============================================================
 local store, temStore = nil, false
+local recoveryStore=nil
 pcall(function()
 	store = DataStoreService:GetDataStore("OrdemP_Pecas_v2")
+ libraryStore=DataStoreService:GetDataStore("Nexora_MasterImports_v406")
+ recoveryStore=DataStoreService:GetDataStore("Nexora_SceneRecovery_v406")
 	temStore = store ~= nil
 end)
 
@@ -468,7 +511,6 @@ local function regrasCenas()
  local ok,r=pcall(require,mod);return ok and r or nil
 end
 local function salvarFonteCena(m)
- if m:GetAttribute("NexoraCenaFonte")~=true then return nil end
  local r=regrasCenas();if not r then return nil end
  local ok,nodes=pcall(r.capture,{m});return ok and nodes or nil
 end
@@ -476,39 +518,127 @@ local function restaurarFonteCena(v,parent)
  local r=regrasCenas();if not r then return false end
  local ok,roots=pcall(r.build,v.nodes)
  if not ok or #roots~=1 then return false end
- local m=roots[1];m.Name=v.nome;m:SetAttribute("NexoraCenaFonte",true);m:SetAttribute("CatalogoOculto",true);m.Parent=parent;return true
+ local m=roots[1];m.Name=v.nome;m:SetAttribute("NexoraCenaFonte",true);m:SetAttribute("CatalogoOculto",v.oculto==true);m.Parent=parent;return true
 end
 local ultimoSalve = 0
+local saving=false
+local loadFailed=false
+local loaded=false
+local function readKey(key)
+ local options
+ pcall(function() options=Instance.new("DataStoreGetOptions");options.UseCache=false end)
+ local ok,value
+ for attempt=1,3 do
+  ok,value=pcall(function() return store:GetAsync(key,options) end)
+  if ok then return value end
+  task.wait(attempt)
+ end
+ error("Leitura falhou; dados preservados: "..tostring(value))
+end
+local function catalogSnapshot(folder)
+ local out={}
+ for _,m in ipairs(folder:GetChildren()) do
+  if m:IsA("Model") or m:IsA("BasePart") then
+   local nodes=salvarFonteCena(m)
+   local id=tonumber(m:GetAttribute("AssetId"))
+   local v={nome=m.Name,stamp=m:GetAttribute("CatalogoStamp"),original=m:GetAttribute("NomeCatalogoOriginal"),dono=m:GetAttribute("CatalogoDono"),oculto=m:GetAttribute("CatalogoOculto")==true}
+   if id then v.id=id end
+   if nodes then v.nodes=nodes
+   elseif m:GetAttribute("ImagemPista")==true then v.imagem=true;v.frente=m:GetAttribute("Frente");v.tras=m:GetAttribute("Tras")
+   elseif id then v.id=id;warn("[Nexora] Fonte "..m.Name.." salva por ID; geometria nao serializavel.")
+   else error("Nao foi possivel preservar a fonte "..m.Name..". Converta CSG para MeshPart.") end
+   out[#out+1]=v
+  end
+ end
+ return out
+end
+local function avatarSnapshot()
+ local out=lastPositions
+ for _,p in ipairs(Players:GetPlayers()) do
+  local char=p.Character
+  if char then out[tostring(p.UserId)]={char:GetPivot():GetComponents()} end
+ end
+ return out
+end
 local function salvar(agora)
- if remotes:GetAttribute("CenaCarregando")==true then return end
-	if not temStore then return end
-	if not agora and not mudou then return end
-	if not agora and os.clock() - ultimoSalve < 3 then return end
-	mudou = false
-	ultimoSalve = os.clock()
-
-	pcall(function()
-		store:SetAsync("tabuleiro", { v = 2, pecas = serializarPecas() })
-  local catalogo={};for _,m in ipairs(pastaPistas():GetChildren()) do
-   local nodes=salvarFonteCena(m)
-   if nodes then table.insert(catalogo,{nome=m.Name,nodes=nodes})
-   elseif m:GetAttribute("ImagemPista")==true then
-    table.insert(catalogo,{nome=m.Name,oculto=m:GetAttribute("CatalogoOculto")==true,imagem=true,frente=m:GetAttribute("Frente"),tras=m:GetAttribute("Tras")})
-   else local id=tonumber(m:GetAttribute("AssetId"));if id then table.insert(catalogo,{nome=m.Name,id=id,oculto=m:GetAttribute("CatalogoOculto")==true}) end end
+ if not temStore then return false,"DataStore indisponivel." end
+ if transferCommitted then return true end
+ if not loaded or loadFailed then return false,"Leitura/restauracao incompleta; salvamento bloqueado para preservar dados." end
+ if remotes:GetAttribute("CenaCarregando")==true then return false,"Cena carregando." end
+ if not agora and (not mudou or os.clock()-ultimoSalve<3) then return true end
+ for _,p in ipairs(Players:GetPlayers()) do
+  if ehMestre(p) and ensureMasterLibrary then local ok,why=ensureMasterLibrary(p);if not ok then return false,why end end
+ end
+ local deadline=os.clock()+20
+ while saving and os.clock()<deadline do task.wait(.05) end
+ if saving then return false,"Salvamento ocupado." end
+ saving=true;mudou=false
+ local ok,err=pcall(function()
+  if saveMasterLibraries then
+   local libOk,libWhy=saveMasterLibraries()
+   if not libOk then error("Biblioteca do Mestre nao confirmada: "..tostring(libWhy)) end
   end
-  store:SetAsync("catalogoPistas",catalogo)
-  local modelos={};for _,m in ipairs(pastaObjetos():GetChildren()) do
-   local nodes=salvarFonteCena(m)
-   local id=tonumber(m:GetAttribute("AssetId"));if nodes then table.insert(modelos,{nome=m.Name,nodes=nodes}) elseif id then table.insert(modelos,{nome=m.Name,id=id,dono=m:GetAttribute("CatalogoDono"),oculto=m:GetAttribute("CatalogoOculto")==true}) end
+  local payload={v=406,expectedRevision=sceneRevision,session=Context.init(),identityKind=Context.kind(),permanent=Context.isPermanent(),place=game.PlaceId,updated=os.time(),pecas=serializarPecas(),
+   modelos=catalogSnapshot(pastaObjetos()),pistas=catalogSnapshot(pastaPistas()),boards=boards,papeis=papeis,avatars=avatarSnapshot()}
+  -- Congela o snapshot antes de ceder ao DataStore; nunca mistura catalogo e pecas de instantes diferentes.
+  local encoded=HttpService:JSONEncode(payload)
+  if #encoded>3800000 then error("Cena excede 3,8 MB. Reduza a complexidade dos modelos; dados anteriores preservados.") end
+  payload=HttpService:JSONDecode(encoded)
+  local done,why
+  for attempt=1,3 do
+   done,why=pcall(function() store:UpdateAsync(sessionKey,function(previous)
+      if previous==nil and migrationSnapshot then previous=migrationSnapshot end
+      if type(previous)=="table" and previous.session and previous.session~=payload.session and previous~=migrationSnapshot then error("Save pertence a outra campanha; sobrescrita bloqueada.") end
+      local scenes={}
+      if type(previous)=="table" then for k,v in pairs(previous.scenes or {}) do scenes[k]=v end end
+      local oldScene=scenes[tostring(game.PlaceId)]
+      local rev=type(oldScene)=="table" and (tonumber(oldScene.revision) or 0) or 0
+      if rev~=payload.expectedRevision then error("Outra instancia alterou esta scene. Salvamento bloqueado para nao perder dados; reentre apos encerrar a outra instancia.") end
+      scenes[tostring(game.PlaceId)]={pecas=payload.pecas,avatars=payload.avatars,updated=payload.updated,revision=rev+1}
+      local combined={v=406,session=payload.session,identityKind=payload.identityKind,permanent=payload.permanent,updated=payload.updated,scenes=scenes,
+       modelos=mergeSources(type(previous)=="table" and previous.modelos,payload.modelos),
+       pistas=mergeSources(type(previous)=="table" and previous.pistas,payload.pistas),boards={},papeis={}}
+      if type(previous)=="table" then
+       for k,v in pairs(previous.boards or {}) do combined.boards[k]=v end
+       for k,v in pairs(previous.papeis or {}) do combined.papeis[k]=v end
+      end
+      for k,v in pairs(payload.boards or {}) do combined.boards[k]=mergeBoard(combined.boards[k],v) end
+      for k,v in pairs(payload.papeis or {}) do combined.papeis[k]=v end
+      if #HttpService:JSONEncode(combined)>3800000 then error("Sessao excede 3,8 MB; cenas anteriores preservadas.") end
+      return combined
+     end) end)
+   if done then break end
+   task.wait(attempt)
   end
-  store:SetAsync("catalogoModelos",modelos)
-	end)
-	pcall(function()
-		store:SetAsync("boards", boards)
-	end)
-	pcall(function()
-		store:SetAsync("papeis", papeis)
-	end)
+  if not done then error(why) end
+  -- A gravacao principal foi confirmada: atualiza revisao antes do backup,
+  -- para uma falha do backup nao tornar a proxima tentativa um falso conflito.
+  sceneRevision=sceneRevision+1
+  if recoveryStore then
+   local backupOk,backupWhy
+   local backupKey=Context.key()
+   for attempt=1,3 do
+    backupOk,backupWhy=pcall(function() recoveryStore:UpdateAsync(backupKey,function(old)
+     local result={current=payload,updated=payload.updated}
+     if type(old)=="table" and type(old.current)=="table" then
+      result.previous=old.current
+      -- Nao exceder o teto da API; preserva o backup atual se nao couber historico.
+      if #HttpService:JSONEncode(result)>3800000 then result.previous=nil end
+     end
+     if #HttpService:JSONEncode(result)>3800000 then error("Backup excede 3,8 MB.") end
+     return result
+    end) end)
+    if backupOk then break end;task.wait(attempt)
+   end
+   if not backupOk then error("Scene principal salva, mas copia de seguranca pendente: "..tostring(backupWhy)) end
+  end
+ end)
+ saving=false
+ if ok then ultimoSalve=os.clock();remotes:SetAttribute("NexoraSaveEstado","salvo");return true end
+ mudou=true;remotes:SetAttribute("NexoraSaveEstado","erro")
+ warn("[Nexora] Cena nao salva: "..tostring(err))
+ pecaAviso:FireAllClients({erro="Cena nao salva: "..tostring(err)})
+ return false,tostring(err)
 end
 
 local function reconstruir(it,semColisao)
@@ -536,88 +666,223 @@ local function reconstruir(it,semColisao)
  return m
 end
 
+local savedAvatars={}
+local avatarHooks={}
+local playersHooked=false
+local function restoreCatalog(list,folder,pista)
+ for _,v in ipairs(type(list)=="table" and list or {}) do
+  if type(v)~="table" or type(v.nome)~="string" then error("Catalogo invalido") end
+  local m=folder:FindFirstChild(v.nome)
+  if not m then
+   if type(v.nodes)=="table" then
+    if not restaurarFonteCena(v,folder) then error("Fonte nao restaurada: "..v.nome) end
+    m=folder:FindFirstChild(v.nome)
+   elseif v.imagem then
+    m=criarPistaImagem(v.nome,v.frente,v.tras)
+    if not m then error("Imagem da pista nao restaurada: "..v.nome) end
+    m.Parent=folder
+   elseif tonumber(v.id) then
+    local ok,obj=carregarAsset(tonumber(v.id))
+    if not ok or not obj then error("Modelo nao autorizado: "..v.nome) end
+    m=obj;limparModelo(m);m.Name=v.nome;m:SetAttribute("AssetId",tonumber(v.id));m.Parent=folder
+   else error("Fonte sem geometria/ID: "..v.nome) end
+  end
+  m:SetAttribute("CatalogoStamp",v.stamp);m:SetAttribute("NomeCatalogoOriginal",v.original);m:SetAttribute("AssetId",tonumber(v.id));m:SetAttribute("CatalogoDono",tonumber(v.dono));m:SetAttribute("CatalogoOculto",v.oculto==true)
+  if pista then m:SetAttribute("Pista",true) end
+ end
+end
 local function carregar()
-	if not temStore then
-		print("[OrdemP] TokenServer: DataStore desligado (nao vai salvar)")
-		return
-	end
-
-	-- Restaura as fontes antes das pecas para os clientes nao perderem a geometria.
- local okmods,mods=pcall(function() return store:GetAsync("catalogoModelos") end)
- if okmods and type(mods)=="table" then
-  for i,v in ipairs(mods) do
-   if i>300 then break end
-   if type(v)=="table" and type(v.nome)=="string" and type(v.nodes)=="table" and not pastaObjetos():FindFirstChild(v.nome) then
-    restaurarFonteCena(v,pastaObjetos())
-   elseif type(v)=="table" and type(v.nome)=="string" and tonumber(v.id) and not pastaObjetos():FindFirstChild(v.nome) then
-    local loaded,model=carregarAsset(tonumber(v.id))
-    if loaded and model then limparModelo(model);model.Name=v.nome;model:SetAttribute("AssetId",tonumber(v.id));model:SetAttribute("CatalogoDono",tonumber(v.dono));model:SetAttribute("CatalogoOculto",v.oculto==true);model.Parent=pastaObjetos() end
+ if not temStore then loaded=true;loadFailed=true;return end
+ local ok,err=pcall(function()
+  sceneRevision=0
+  local data=readKey(sessionKey)
+  if data==nil and recoveryStore then
+   local okBackup,backup=pcall(function()
+    local opt=Instance.new("DataStoreGetOptions");opt.UseCache=false
+    return recoveryStore:GetAsync(Context.key(),opt)
+   end)
+   if not okBackup then error("Leitura de recuperacao falhou; criacao de save bloqueada.") end
+   if type(backup)=="table" and type(backup.current)=="table" then
+    data=backup.current;warn("[Nexora] Recuperando scene da copia de seguranca; chave principal ausente.")
    end
   end
- end
- local okcat,cat=pcall(function() return store:GetAsync("catalogoPistas") end)
- if okcat and type(cat)=="table" then
-  for i,v in ipairs(cat) do
-   if i>300 then break end
-   if type(v)=="table" and type(v.nome)=="string" and type(v.nodes)=="table" and not pastaPistas():FindFirstChild(v.nome) then
-    restaurarFonteCena(v,pastaPistas())
-   elseif type(v)=="table" and type(v.nome)=="string" and #v.nome<=48 and v.imagem==true and not pastaPistas():FindFirstChild(v.nome) then
-    local f,t=normalizar(v.frente),normalizar(v.tras)
-    if f and t then f=resolverImagem(f);t=resolverImagem(t);local m=criarPistaImagem(v.nome,f,t);if m then m:SetAttribute("CatalogoOculto",v.oculto==true);m.Parent=pastaPistas() end end
-   elseif type(v)=="table" and type(v.nome)=="string" and #v.nome<=48 and tonumber(v.id) and not pastaPistas():FindFirstChild(v.nome) then
-    local ok,model=carregarAsset(tonumber(v.id))
-    if ok and model then
-     limparPista(model)
-     model.Name=v.nome;model:SetAttribute("CatalogoOculto",v.oculto==true);model:SetAttribute("AssetId",tonumber(v.id));model:SetAttribute("Pista",true);model.Parent=pastaPistas()
-    else warn("[Nexora] Pista nao pode ser recarregada: "..v.nome) end
+  if data==nil then
+   local legacy=Context.legacyKey()
+   if legacy and legacy~=sessionKey then
+    data=readKey(legacy)
+    if data~=nil then migrationSnapshot=data;warn("[Nexora] Importando copia da sessao antiga selecionada; origem nao sera alterada.") end
    end
   end
- end
- local ok, dados = pcall(function() return store:GetAsync("tabuleiro") end)
-	if ok and type(dados) == "table" and type(dados.pecas) == "table" then
-		for _, it in ipairs(dados.pecas) do reconstruir(it) end
-	end
-
-	local okp, pp = pcall(function() return store:GetAsync("papeis") end)
-	if okp and type(pp) == "table" then
-		for k, v in pairs(pp) do
-			if type(k) == "string" and (v == "Mestre" or v == "Player") then
-				papeis[k] = v
-			end
-		end
-	end
-
-	for _,m in ipairs(pecasFolder:GetChildren()) do
-  if m:GetAttribute("Pista")~=true and papeis[tostring(m:GetAttribute("Dono"))]=="Mestre" then
-   m:SetAttribute("MovimentoLivre",true)
+  if type(data)=="table" and type(data.scenes)=="table" then
+   local scene=data.scenes[tostring(game.PlaceId)] or {pecas={},avatars={},revision=0}
+   data.pecas=scene.pecas;data.avatars=scene.avatars;sceneRevision=tonumber(scene.revision) or 0
   end
- end
- local ok2, bd = pcall(function() return store:GetAsync("boards") end)
-	if ok2 and type(bd) == "table" then
-		for k, v in pairs(bd) do
-			if type(v) == "table" and type(k) == "string" then
-				boards[k] = {
-					extras = (type(v.extras) == "table") and v.extras or {},
-     tokens = {},
-					pastas = (type(v.pastas) == "table") and v.pastas or {},
-     cores=type(v.cores)=="table" and v.cores or {},pistas=type(v.pistas)=="table" and v.pistas or {},
-					mapa = (type(v.mapa) == "table") and v.mapa or {},
-				}
-    for _,t in ipairs(type(v.tokens)=="table" and v.tokens or {}) do
-     local clean=validarToken(t)
-     if clean and type(t.id)=="string" and #boards[k].tokens<400 then clean.id=t.id;table.insert(boards[k].tokens,clean) end
-    end
+  if data==nil and not Context.allowGlobalLegacy() then data={pecas={},modelos={},pistas={},boards={},papeis={}} end
+  if data==nil then
+   -- Compatibilidade: somente leitura das chaves antigas. Nunca as sobrescreve.
+   local old=readKey("tabuleiro")
+   data={pecas=type(old)=="table" and old.pecas or {},modelos=readKey("catalogoModelos"),pistas=readKey("catalogoPistas"),boards=readKey("boards"),papeis=readKey("papeis")}
+  end
+  if type(data)~="table" or type(data.pecas)~="table" then error("Snapshot invalido") end
+  restoreCatalog(data.modelos,pastaObjetos(),false)
+  restoreCatalog(data.pistas,pastaPistas(),true)
+  boards=type(data.boards)=="table" and data.boards or {}
+  papeis=type(data.papeis)=="table" and data.papeis or {}
+  savedAvatars=type(data.avatars)=="table" and data.avatars or {};lastPositions=savedAvatars
+  for _,it in ipairs(data.pecas) do
+   if it.t=="obj" then
+    local folder=it.pista and pastaPistas() or pastaObjetos()
+    if not folder:FindFirstChild(it.v) then error("Fonte da peca ausente: "..tostring(it.v)) end
    end
+   if not reconstruir(it) then error("Peca invalida") end
+  end
+ end)
+ loaded=true;loadFailed=not ok;mudou=false
+ if not ok then warn("[Nexora] Restauracao incompleta; dados anteriores protegidos: "..tostring(err)) end
+ local function restoreAvatar(p,char)
+  local v=savedAvatars[tostring(p.UserId)]
+  if type(v)=="table" and #v==12 then
+   task.spawn(function()
+    if not char:WaitForChild("HumanoidRootPart",10) then return end
+    task.wait(.2)
+    if p.Character==char then char:PivotTo(CFrame.new(table.unpack(v))) end
+   end)
   end
  end
-
- mudou = false
+ local function hook(p)
+  if not avatarHooks[p] then avatarHooks[p]=p.CharacterAdded:Connect(function(c) restoreAvatar(p,c) end) end
+  if p.Character then restoreAvatar(p,p.Character) end
+ end
+ if not playersHooked then Players.PlayerAdded:Connect(hook);playersHooked=true end
+ for _,p in ipairs(Players:GetPlayers()) do hook(p) end
 end
 
 --==============================================================
 -- DADOS PARA O CLIENTE
 --==============================================================
+-- Biblioteca pessoal do Mestre: nao depende de PrivateServerId, JobId ou ticket.
+-- Sem leitura confirmada, nenhuma escrita e permitida nessa biblioteca.
+ensureMasterLibrary=function(p)
+ if not ehMestre(p) then return true end
+ local id=chave(p)
+ if libraryLoaded[id] then return true end
+ if libraryBusy[id] then return false,"Biblioteca carregando; tente novamente." end
+ if not libraryStore then return false,"DataStore da biblioteca indisponivel." end
+ libraryBusy[id]=true
+ local ok,err=pcall(function()
+  local data
+  local read,why
+  for attempt=1,3 do
+   read,why=pcall(function() local opt=Instance.new("DataStoreGetOptions");opt.UseCache=false;return libraryStore:GetAsync("u_"..id,opt) end)
+   if read then data=why;break end;task.wait(attempt)
+  end
+  if not read then error(why) end
+  if data==nil and recoveryStore then
+   local recovered,backup=pcall(function()
+    local opt=Instance.new("DataStoreGetOptions");opt.UseCache=false
+    return recoveryStore:GetAsync("library_u_"..id,opt)
+   end)
+   if not recovered then error("Leitura de backup pessoal falhou; escrita bloqueada.") end
+   if type(backup)=="table" and type(backup.current)=="table" then data=backup.current end
+  end
+  if data~=nil and type(data)~="table" then error("Biblioteca invalida; escrita bloqueada.") end
+  if data then
+   -- Fontes existentes da campanha prevalecem em conflitos de nome.
+   local function missing(list,folder,pista)
+    local out={}
+    for _,v in ipairs(list or {}) do
+     if not folder:FindFirstChild(v.nome) then
+      out[#out+1]=v
+     elseif tonumber(folder:FindFirstChild(v.nome):GetAttribute("CatalogoDono"))~=tonumber(v.dono) then
+      error("Conflito de nome na biblioteca: "..v.nome..". Renomeie a fonte da campanha antes de carregar outro dono.")
+     elseif v.oculto and (tonumber(v.stamp) or 0)>=(tonumber(folder:FindFirstChild(v.nome):GetAttribute("CatalogoStamp")) or 0) then
+      -- Exclusao pessoal confirmada prevalece sobre um catalogo antigo.
+      folder:FindFirstChild(v.nome):SetAttribute("CatalogoOculto",true)
+     end
+    end
+    restoreCatalog(out,folder,pista)
+   end
+   missing(data.modelos,pastaObjetos(),false)
+   missing(data.pistas,pastaPistas(),true)
+   local bd=boardDe(p)
+   local combined=mergeBoard(data.board,bd)
+   combined.pastas=bd.pastas;combined.cores=bd.cores;combined.mapa=bd.mapa
+   if #bd.pastas==0 and data.board then combined.pastas=data.board.pastas or {};combined.cores=data.board.cores or {};combined.mapa=data.board.mapa or {} end
+   boards[id]=combined
+  end
+  libraryLoaded[id]=true;libraryOwners[id]=true;mudou=true
+ end)
+ libraryBusy[id]=nil
+ return ok,ok and nil or tostring(err)
+end
+saveMasterLibraries=function()
+ for _,p in ipairs(Players:GetPlayers()) do
+  if ehMestre(p) then local ok,why=ensureMasterLibrary(p);if not ok then return false,why end end
+ end
+ for id in pairs(libraryOwners) do
+  if not libraryLoaded[id] or not libraryStore then return false,"Biblioteca sem leitura confirmada." end
+  local ok,why=pcall(function()
+   -- Pistas antigas ja vinculadas ao board do Mestre ganham dono somente
+   -- quando a fonte nao possui dono; nunca toma uma fonte de outra pessoa.
+   for _,v in ipairs((boards[id] or {}).pistas or {}) do
+    local fonte=pastaPistas():FindFirstChild(v.modelo)
+    if fonte and fonte:GetAttribute("CatalogoDono")==nil then fonte:SetAttribute("CatalogoDono",tonumber(id)) end
+   end
+   local function owned(folder)
+    local out={}
+    for _,v in ipairs(catalogSnapshot(folder)) do if tostring(v.dono)==id then out[#out+1]=v end end
+    return out
+   end
+   local payload={v=406,board=boards[id],modelos=owned(pastaObjetos()),pistas=owned(pastaPistas())}
+   local signature=HttpService:JSONEncode(payload)
+   if librarySignatures[id]==signature then return end
+   payload.updated=os.time()
+   local encoded=HttpService:JSONEncode(payload)
+   if #encoded>3800000 then error("Biblioteca excede 3,8 MB; anterior preservada.") end
+   payload=HttpService:JSONDecode(encoded)
+   local saved,last,confirmed
+   for attempt=1,3 do
+    saved,last=pcall(function() return libraryStore:UpdateAsync("u_"..id,function(previous)
+     previous=type(previous)=="table" and previous or {}
+     local nextData={v=406,updated=payload.updated,board=mergeBoard(previous.board,payload.board),
+      modelos=mergeSources(previous.modelos,payload.modelos),pistas=mergeSources(previous.pistas,payload.pistas)}
+     if #HttpService:JSONEncode(nextData)>3800000 then error("Biblioteca excede 3,8 MB; anterior preservada.") end
+     return nextData
+    end) end)
+    if saved then confirmed=last;break end;task.wait(attempt)
+   end
+   if not saved then error(last) end
+   if recoveryStore and type(confirmed)=="table" then
+    local backupOk,backupWhy
+    for attempt=1,3 do
+     backupOk,backupWhy=pcall(function() recoveryStore:UpdateAsync("library_u_"..id,function(old)
+      local result={current=confirmed,updated=os.time()}
+      if type(old)=="table" then result.previous=old.current end
+      if #HttpService:JSONEncode(result)>3800000 then result.previous=nil end
+      if #HttpService:JSONEncode(result)>3800000 then error("Backup pessoal excede 3,8 MB.") end
+      return result
+     end) end)
+     if backupOk then break end;task.wait(attempt)
+    end
+    if not backupOk then error("Biblioteca salva, backup pessoal pendente: "..tostring(backupWhy)) end
+   end
+   librarySignatures[id]=signature
+  end)
+  if not ok then return false,tostring(why) end
+ end
+ return true
+end
+local function confirmImport(p,flag,value)
+ local ok,why=salvar(true)
+ if not ok then pecaAviso:FireClient(p,{erro="Item mantido nesta sessao, mas gravacao nao confirmada: "..tostring(why)..". Nao feche; tente novamente.",savePendente=true});return false end
+ local data={}; -- dados completos enviados por avisar apos o retorno
+ data[flag]=value;pecaAviso:FireClient(p,data);return true
+end
 local function dadosDe(p)
+ if ehMestre(p) and not libraryLoaded[chave(p)] then
+  local ok,why=ensureMasterLibrary(p)
+  if not ok then return {erro="Biblioteca do Mestre indisponivel: "..tostring(why)} end
+ end
 	local b = boardDe(p)
 	return {
 		papel = p:GetAttribute("NexoraPapel"),
@@ -800,6 +1065,7 @@ end)
 local TransferContext=require(script.Parent:WaitForChild("TeleporteContexto"))
 local function aplicarChegada(p)
  local role=TransferContext.arrive(p)
+ if role and refreshPending then refreshReturn() end
  if role then papeis[chave(p)]=role;avisar(p) end
 end
 Players.PlayerAdded:Connect(function(p)
@@ -811,7 +1077,12 @@ for _,p in ipairs(Players:GetPlayers()) do task.spawn(function() aplicarChegada(
 -- ACOES
 --==============================================================
 pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
- if remotes:GetAttribute("CenaCarregando")==true then return end
+ if not loaded then
+  local deadline=os.clock()+30
+  repeat task.wait(.1) until loaded or os.clock()>=deadline
+  if not loaded then pecaAviso:FireClient(p,{erro="Tabuleiro ainda carregando. Tente novamente."});return end
+ end
+ if not p.Parent or remotes:GetAttribute("CenaCarregando")==true or remotes:GetAttribute("MapTeleportando")==true then return end
 	if type(acao) ~= "string" then return end
 
 	if acao == "papel" then
@@ -824,16 +1095,21 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
   p:SetAttribute("NexoraPapel", novo)
 		mudou = true
 		-- grava na hora: se o jogador sair logo, o papel nao se perde
-		pcall(function()
-			if temStore then store:SetAsync("papeis", papeis) end
-		end)
+		salvar(true)
 		avisar(p)
 		print("[OrdemP] papel de " .. p.Name .. ": " .. novo)
 		return
 	end
 
 	if not p:GetAttribute("NexoraPapel") then return end
+ if loadFailed then pecaAviso:FireClient(p,{erro="Restauracao incompleta; alteracoes bloqueadas para proteger o save."});return end
+ if ehMestre(p) then local ok,why=ensureMasterLibrary(p);if not ok then pecaAviso:FireClient(p,{erro=why});return end end
 
+ if acao=="retrySave" then
+  local ok,why=salvar(true)
+  pecaAviso:FireClient(p,ok and {saveConfirmado=true} or {erro="Gravacao ainda pendente: "..tostring(why),savePendente=true})
+  return
+ end
  if acao=="addModel" then
   if type(a)~="table" or type(a.nome)~="string" then return end
   local nome=a.nome:match("^%s*(.-)%s*$")
@@ -848,9 +1124,10 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
   if not certo or not pacote then erro("Ative Allow Loading Third Party Assets nas configuracoes da experiencia para modelos publicos gratuitos; assets privados exigem permissao.");return end
   limparModelo(pacote)
   if not pacote:FindFirstChildWhichIsA("BasePart",true) then pacote:Destroy();erro("Modelo sem partes 3D.");return end
+  if not p.Parent or remotes:GetAttribute("MapTeleportando")==true or not p:GetAttribute("NexoraPapel") then pacote:Destroy();erro("Importacao cancelada: teleporte ou saida em andamento.");return end
   if pasta:FindFirstChild(nome) then pacote:Destroy();erro("Nome ja utilizado.");return end
-  pacote.Name=nome;pacote:SetAttribute("AssetId",num);pacote:SetAttribute("CatalogoDono",p.UserId);pacote.Parent=pasta;mudou=true
-  local d=dadosDe(p);d.modeloOk=nome;pecaAviso:FireClient(p,d)
+  pacote.Name=nome;pacote:SetAttribute("AssetId",num);pacote:SetAttribute("CatalogoStamp",DateTime.now().UnixTimestampMillis);pacote:SetAttribute("CatalogoDono",p.UserId);pacote.Parent=pasta;mudou=true
+  confirmImport(p,"modeloOk",nome);avisar(p)
   for _,pl in ipairs(Players:GetPlayers()) do if pl~=p then avisar(pl) end end
   return
  end
@@ -858,11 +1135,12 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
   local t,erro=validarToken(a)
   if not t then pecaAviso:FireClient(p,{erro=erro,cadastroErro=true});return end
   for _,k in ipairs({"frente1","costas1","frente2","costas2"}) do if t[k] then t[k]=resolverImagem(t[k]) end end
+  if not p.Parent or remotes:GetAttribute("MapTeleportando")==true then pecaAviso:FireClient(p,{erro="Cadastro cancelado: teleporte ou saida em andamento.",cadastroErro=true});return end
   local bd=boardDe(p)
   if #bd.tokens>=400 then pecaAviso:FireClient(p,{erro="Limite de 400 tokens no board.",cadastroErro=true});return end
   t.id="TOK_"..HttpService:GenerateGUID(false)
   table.insert(bd.tokens,t);mudou=true
-  local d=dadosDe(p);d.cadastroOk=t.id;pecaAviso:FireClient(p,d);return
+  confirmImport(p,"cadastroOk",t.id);avisar(p);return
  end
  if acao=="deleteToken" then
   local bd=boardDe(p)
@@ -870,17 +1148,17 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
   if not t then return end
   -- Apenas o catalogo pessoal: copias colocadas no mapa ficam intactas.
   for i,v in ipairs(bd.tokens) do if v.id==t.id then table.remove(bd.tokens,i);break end end
-  bd.mapa[t.id]=nil;mudou=true;avisar(p);return
+  bd.deletedTokens=bd.deletedTokens or {};bd.deletedTokens[t.id]=true;bd.mapa[t.id]=nil;mudou=true;salvar(true);avisar(p);return
  end
  if acao=="deleteModel" then
   if type(a)~="string" then return end
   local fonte=pastaObjetos():FindFirstChild(a)
   if not fonte then return end
   local dono=tonumber(fonte:GetAttribute("CatalogoDono"))
-  if not ehMestre(p) and dono~=p.UserId then pecaAviso:FireClient(p,{erro="Somente o dono ou o Mestre apaga este modelo."});return end
+  if (dono and dono>0 and dono~=p.UserId) or (not dono and not ehMestre(p)) then pecaAviso:FireClient(p,{erro="Somente quem importou pode apagar este modelo do catalogo."});return end
   -- Fonte permanece oculta para reconstruir copias ja colocadas no mapa.
   arquivarFonte(fonte,false)
-  mudou=true
+  mudou=true;salvar(true)
   for _,pl in ipairs(Players:GetPlayers()) do avisar(pl) end
   return
  end
@@ -1104,9 +1382,10 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
    local removida=nil
    for i,v in ipairs(bd.pistas) do if v.id==a then removida=v;table.remove(bd.pistas,i);break end end
    if not removida then return end
+   bd.deletedPistas=bd.deletedPistas or {};bd.deletedPistas[a]=true;bd.mapa["PST:"..a]=nil
    local fonte=pastaPistas():FindFirstChild(removida.modelo)
    if fonte then arquivarFonte(fonte,true) end
-   mudou=true
+   mudou=true;salvar(true)
    for _,pl in ipairs(Players:GetPlayers()) do avisar(pl) end
    return
   end
@@ -1129,24 +1408,24 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
     frente=resolverImagem(frente);tras=resolverImagem(tras)
     local pacote=criarPistaImagem(nome,frente,tras)
     if not pacote then erro("Instale PistaImagem em ServerScriptService.");return end
-    if not ehMestre(p) or not p.Parent or pasta:FindFirstChild(nome) or #bd.pistas>=60 then pacote:Destroy();erro("Cadastro cancelado.");return end
-    pacote.Parent=pasta
+    if not ehMestre(p) or not p.Parent or remotes:GetAttribute("MapTeleportando")==true or pasta:FindFirstChild(nome) or #bd.pistas>=60 then pacote:Destroy();erro("Cadastro cancelado.");return end
+    pacote:SetAttribute("CatalogoStamp",DateTime.now().UnixTimestampMillis);pacote:SetAttribute("CatalogoDono",p.UserId);pacote.Parent=pasta
     table.insert(bd.pistas,{id="PST_"..HttpService:GenerateGUID(false),nome=nome,modelo=nome,tipo="imagem",frente=frente,tras=tras})
-    mudou=true;local d=dadosDe(p);d.pistaOk=nome;pecaAviso:FireClient(p,d);return
+    mudou=true;confirmImport(p,"pistaOk",nome);avisar(p);return
    end
    local ok,info=pcall(function() return game:GetService("MarketplaceService"):GetProductInfo(num) end)
    if ok and info and info.AssetTypeId~=Enum.AssetType.Model.Value then erro("Use o ID de um modelo 3D da Creator Store.");return end
    local certo,pacote=carregarAsset(num)
    if not certo or not pacote then erro("Ative Allow Loading Third Party Assets nas configuracoes da experiencia para modelos publicos gratuitos; assets privados exigem permissao.");return end
    limparPista(pacote)
-   if not ehMestre(p) or not p.Parent or pasta:FindFirstChild(nome) or #bd.pistas>=60 then pacote:Destroy();erro("Importacao cancelada: papel ou catalogo alterado.");return end
+   if not ehMestre(p) or not p.Parent or remotes:GetAttribute("MapTeleportando")==true or pasta:FindFirstChild(nome) or #bd.pistas>=60 then pacote:Destroy();erro("Importacao cancelada: papel ou catalogo alterado.");return end
    local partes=0;for _,o in ipairs(pacote:GetDescendants()) do if o:IsA("BasePart") then partes=partes+1 end end
    if partes>1500 then pacote:Destroy();erro("Pista muito complexa: limite de 1500 partes.");return end
    if not pacote:FindFirstChildWhichIsA("BasePart",true) then pacote:Destroy();erro("Modelo sem partes 3D.");return end
-   pacote.Name=nome;pacote:SetAttribute("AssetId",num);pacote:SetAttribute("Pista",true);pacote.Parent=pasta
+   pacote.Name=nome;pacote:SetAttribute("AssetId",num);pacote:SetAttribute("Pista",true);pacote:SetAttribute("CatalogoStamp",DateTime.now().UnixTimestampMillis);pacote:SetAttribute("CatalogoDono",p.UserId);pacote.Parent=pasta
    table.insert(bd.pistas,{id="PST_"..HttpService:GenerateGUID(false),nome=nome,modelo=nome})
    mudou=true
-   local d=dadosDe(p);d.pistaOk=nome;pecaAviso:FireClient(p,d)
+   confirmImport(p,"pistaOk",nome);avisar(p)
    for _,pl in ipairs(Players:GetPlayers()) do if pl~=p then avisar(pl) end end
    return
   end
@@ -1176,8 +1455,16 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
   end
 
 	if acao == "assign" then
-		local t = encontrarToken(p,a)
-  local id = t and t.id
+  if type(a)~="string" then return end
+  local kind=c or "token"
+  local id
+  if kind=="token" then local t=encontrarToken(p,a);id=t and t.id
+  elseif kind=="modelo" then
+   local model=pastaObjetos():FindFirstChild(a)
+   if model and model:GetAttribute("CatalogoOculto")~=true then id="MDL:"..a end
+  elseif kind=="pista" and ehMestre(p) then
+   for _,v in ipairs(bd.pistas) do if v.id==a then id="PST:"..a;break end end
+  end
   if not id then return end
 		if b == nil then
 			bd.mapa[id] = nil
@@ -1190,6 +1477,7 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
 			bd.mapa[id] = tostring(b)
 		end
 		mudou = true
+  local ok,why=salvar(true);if not ok then pecaAviso:FireClient(p,{erro="Organizacao pendente: "..tostring(why)}) end
 		avisar(p)
 		return
 	end
@@ -1200,7 +1488,7 @@ getDados.OnServerInvoke = function(p)
 end
 
 RunService.Heartbeat:Connect(function(dt)
- if remotes:GetAttribute("CenaCarregando")==true then movimentacoes={};return end
+ if remotes:GetAttribute("CenaCarregando")==true or remotes:GetAttribute("MapTeleportando")==true then movimentacoes={};return end
  for p,estado in pairs(movimentacoes) do
   local m=estado.m
   if not p.Parent or not m or not m.Parent or m:GetAttribute("SelecionadorId")~=p.UserId or m:GetAttribute("Travado")==true or not podeMexer(p,m,true) then movimentacoes[p]=nil
@@ -1221,8 +1509,12 @@ end)
 -- JOGADORES / SALVAMENTO AUTOMATICO
 --==============================================================
 Players.PlayerRemoving:Connect(function(p)
+ if p.Character then lastPositions[tostring(p.UserId)]={p.Character:GetPivot():GetComponents()} end
  liberar(p)
 	salvar(true)
+ local remaining=0;for _,pl in ipairs(Players:GetPlayers()) do if pl~=p then remaining=remaining+1 end end
+ if remaining==0 then refreshPending=true end
+ if avatarHooks[p] then avatarHooks[p]:Disconnect();avatarHooks[p]=nil end
 end)
 
 --==============================================================
@@ -1262,7 +1554,8 @@ local function carregarCena(itens,restaurar)
   task.delay(5,function() for _,m in ipairs(pecasFolder:GetChildren()) do if m:IsA("Model") then m:SetAttribute("Entrando",false) end end end)
  end)
  carregandoCena=false
- if ok then mudou=true end
+ if falhas>0 then ok=false;err="Scene incompleta: "..falhas.." pecas nao restauradas." end
+ if not ok then loadFailed=true;cenasProntas=false else mudou=true end
  mapasAviso:FireAllClients({tipo="pronto",ok=ok,erro=err,total=total,falhas=falhas})
  return ok,err
 end
@@ -1270,9 +1563,11 @@ cenasApi.OnInvoke=function(acao,dados)
  if acao=="snapshot" then return {ok=true,itens=serializarPecas()} end
  if acao=="carregar" then return carregarCena(dados) end
  if acao=="restaurar" then return carregarCena(dados,true) end
- if acao=="limpar" then limparPecas();mudou=true;salvar(true);return true end
- if acao=="commit" then mudou=true;salvar(true);return true end
- if acao=="estado" then return {pronto=cenasProntas,carregando=carregandoCena,total=#pecasFolder:GetChildren()} end
+ if acao=="limpar" then if loadFailed then return false,"Restauracao incompleta." end;limparPecas();mudou=true;return salvar(true) end
+ if acao=="commit" then mudou=true;return salvar(true) end
+ if acao=="transferir" then transferCommitted=true;return true end
+ if acao=="retomar" then transferCommitted=false;return true end
+ if acao=="estado" then return {pronto=cenasProntas and not loadFailed,carregando=carregandoCena,total=#pecasFolder:GetChildren()} end
  return false,"Acao interna desconhecida."
 end
 
@@ -1282,13 +1577,30 @@ end)
 
 task.spawn(function()
 	while true do
-		task.wait(8)
+		task.wait(4)
 		salvar(false)
 	end
 end)
 
+refreshReturn=function()
+ if not refreshPending then return end
+ refreshPending=false;loaded=false;transferCommitted=false;sceneRevision=0
+ libraryLoaded={};libraryOwners={};librarySignatures={}
+ remotes:SetAttribute("CenaCarregando",true)
+ for p in pairs(selecionados) do liberar(p) end
+ limparPecas()
+ -- Fontes podem ter sido cadastradas/alteradas na outra place da mesma sessao.
+ for _,folder in ipairs({pastaObjetos(),pastaPistas()}) do
+  for _,m in ipairs(folder:GetChildren()) do if m:IsA("Model") or m:IsA("BasePart") then m:Destroy() end end
+ end
+ carregar()
+ remotes:SetAttribute("CenaCarregando",false)
+ for _,p in ipairs(Players:GetPlayers()) do avisar(p) end
+end
 carregar()
 cenasProntas=true
+for _,p in ipairs(Players:GetPlayers()) do avisar(p) end
+pcall(Context.register)
 
 remotes:SetAttribute("NexoraTokenVersao","4.0")
 print("[OrdemP] TokenServer pronto (" .. #pecasFolder:GetChildren() .. " pecas no mapa)")
@@ -1299,9 +1611,13 @@ end
 local modelos=pastaObjetos()
 local agendado=false
 local function atualizarCatalogo()
+ mudou=true
  if agendado then return end
  agendado=true
  task.delay(0.4,function() agendado=false; for _,p in ipairs(Players:GetPlayers()) do avisar(p) end end)
 end
 modelos.ChildAdded:Connect(atualizarCatalogo)
 modelos.ChildRemoved:Connect(atualizarCatalogo)
+
+pastaPistas().ChildAdded:Connect(atualizarCatalogo)
+pastaPistas().ChildRemoved:Connect(atualizarCatalogo)

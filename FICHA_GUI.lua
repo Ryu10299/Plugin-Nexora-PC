@@ -1,4 +1,4 @@
--- Nexora V4.0 - pacote completo
+-- Nexora V4.0.4 - pacote completo
 --[[
 TIPO: LocalScript
 ONDE: StarterPlayer > StarterPlayerScripts
@@ -1289,7 +1289,24 @@ local function construirAtributos()
  local atributosArea=criar("Frame",{Name="AtributosArea",Position=UDim2.fromOffset(0,altura),Size=UDim2.new(1,0,0,470),BackgroundTransparency=1,ZIndex=22},abaConteudo)
  for i,nome in ipairs(Regras.atributos) do
   local y=(i-1)*48
-  criar("TextLabel",{Position=UDim2.fromOffset(0,y),Size=UDim2.new(1,-68,0,36),Text=nome,TextWrapped=true,TextSize=15,TextColor3=COR.branco,Font=Enum.Font.GothamBold,BackgroundTransparency=1,TextXAlignment=Enum.TextXAlignment.Left,ZIndex=22},atributosArea)
+  local attrButton=botao(atributosArea,{Name="RolarAtributo_"..nome,Position=UDim2.fromOffset(0,y),Size=UDim2.new(1,-68,0,36),Text=nome,TextWrapped=true,TextSize=15,TextColor3=COR.branco,Font=Enum.Font.GothamBold,BackgroundTransparency=1,TextXAlignment=Enum.TextXAlignment.Left})
+  attrButton.ZIndex=22
+  local busy=false
+  attrButton.Activated:Connect(function()
+   if busy then return end
+   local r=opcional("TestePericia","RemoteFunction")
+   if not r then mostrarAviso("Atualize FichaServer.");return end
+   busy=true;local id=alvoFicha
+   task.spawn(function()
+    local ok,d=pcall(function() return r:InvokeServer(nome,id) end)
+    busy=false
+    if id~=alvoFicha then return end
+    if not ok or type(d)~="table" then mostrarAviso("Falha ao rolar atributo.");return end
+    if d.erro then mostrarAviso(d.erro);return end
+    ficha.rolagens=Regras.sanearHistorico(d.rolagens);atualizarHistorico()
+    mostrarAviso(nome..": "..#d.resultado.dados.."d20 → "..d.resultado.total)
+   end)
+  end)
   local field=criar("TextBox",{Name="Atributo_"..nome,Position=UDim2.new(1,-62,0,y),Size=UDim2.fromOffset(56,36),Text=tostring(ficha.atributos[nome] or 1),ClearTextOnFocus=false,TextColor3=COR.ciano,TextSize=19,Font=Enum.Font.GothamBold,BackgroundColor3=COR.painel,BorderSizePixel=0,ZIndex=22},atributosArea);canto(7,field)
   field.FocusLost:Connect(function()
    local n=Regras.inteiro(field.Text,1,100,ficha.atributos[nome] or 1)
@@ -1360,8 +1377,13 @@ local function construirPericias()
 end
 
 -- 2) INVENTARIO -------------------------------------------------
+local inventarioExpanded={}
+local inventarioEditing={}
+local inventarioDrafts={}
 local function construirInventario()
 	abaTitulo.Text = "INVENTARIO"
+ local expanded=inventarioExpanded;local editing=inventarioEditing;local drafts=inventarioDrafts
+ local saveBusy=false
 
 	local campo = criar("TextBox", {
 		Position = UDim2.fromOffset(0, 0),
@@ -1408,23 +1430,26 @@ local function construirInventario()
 		for _, c in ipairs(scroll:GetChildren()) do
 			if c:IsA("Frame") then c:Destroy() end
 		end
-		scroll.CanvasSize = UDim2.new(0, 0, 0, #ficha.itens * 26)
+		local nextY=0
 		for i, it in ipairs(ficha.itens) do
-			local y = (i - 1) * 26
+			local y = nextY
+   local opened=expanded[i]==true;local mode=editing[i]==true
+   nextY=nextY+(opened and 238 or 26)
 			local row = criar("Frame", {
 				Position = UDim2.fromOffset(0, y),
-				Size = UDim2.new(1, -6, 0, 23),
+				Size = UDim2.new(1, -6, 0, opened and 232 or 23),
 				BackgroundColor3 = COR.painel,
 				BackgroundTransparency = 0.25,
 				BorderSizePixel = 0,
 				ZIndex = 22,
 			}, scroll)
 			canto(5, row)
-			criar("TextLabel", {
+			local itemHeader=criar("TextButton", {
 				Position = UDim2.fromOffset(7, 0),
-				Size = UDim2.new(1, -130, 1, 0),
+				Size = UDim2.new(1, -130, 0, 23),
 				BackgroundTransparency = 1,
-				Text = tostring(it.q or 1) .. "x  " .. tostring(it.n or "?"),
+				Text = (opened and "▾ " or "▸ ") .. tostring(it.q or 1) .. "x  " .. tostring(it.n or "?"),
+    Name="ExpandirItem_"..i,AutoButtonColor=false,
 				TextColor3 = COR.branco,
 				TextSize = 10,
 				Font = Enum.Font.Gotham,
@@ -1433,28 +1458,78 @@ local function construirInventario()
 				ZIndex = 23,
 			}, row)
 
+   itemHeader.Activated:Connect(function()
+    if saveBusy then return end
+    expanded[i]=not opened;redesenhar()
+   end)
+   if opened then
+    local draft=drafts[i] or {n=it.n,q=it.q,bio=it.bio or ""}
+    local name=criar("TextBox",{Name="NomeItem",Position=UDim2.fromOffset(7,31),Size=UDim2.new(1,-80,0,28),Text=mode and draft.n or it.n,TextEditable=mode,ClearTextOnFocus=false,TextColor3=COR.branco,TextSize=12,Font=Enum.Font.Gotham,BackgroundColor3=COR.card2,BorderSizePixel=0,ZIndex=23},row);canto(5,name)
+    local qty=criar("TextBox",{Name="QuantidadeItem",Position=UDim2.new(1,-67,0,31),Size=UDim2.fromOffset(60,28),Text=tostring(mode and draft.q or it.q),TextEditable=mode,ClearTextOnFocus=false,TextColor3=COR.ciano,TextSize=12,Font=Enum.Font.Gotham,BackgroundColor3=COR.card2,BorderSizePixel=0,ZIndex=23},row);canto(5,qty)
+    criar("TextLabel",{Position=UDim2.fromOffset(7,66),Size=UDim2.new(1,-14,0,20),Text="Biografia",TextXAlignment=Enum.TextXAlignment.Left,TextSize=12,Font=Enum.Font.GothamBold,TextColor3=COR.ciano,BackgroundTransparency=1,ZIndex=23},row)
+    local bio=criar("TextBox",{Name="BiografiaItem",Position=UDim2.fromOffset(7,90),Size=UDim2.new(1,-14,0,96),Text=mode and draft.bio or (it.bio or ""),TextEditable=mode,ClearTextOnFocus=false,MultiLine=true,TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextSize=12,Font=Enum.Font.Gotham,TextColor3=COR.branco,BackgroundColor3=COR.card2,BorderSizePixel=0,ZIndex=23},row);canto(5,bio)
+    local function captureDraft() if mode then drafts[i]={n=name.Text,q=qty.Text,bio=bio.Text} end end
+    name:GetPropertyChangedSignal("Text"):Connect(captureDraft)
+    qty:GetPropertyChangedSignal("Text"):Connect(captureDraft)
+    bio:GetPropertyChangedSignal("Text"):Connect(captureDraft)
+    local edit=botao(row,{Name="EditarItem",Position=UDim2.fromOffset(7,194),Size=UDim2.new(.5,-10,0,30),Text=mode and "Salvar" or "Editar",TextSize=11,Font=Enum.Font.GothamBold,BackgroundColor3=COR.ciano,TextColor3=COR.fundo});edit.ZIndex=24
+    local cancel=botao(row,{Name="CancelarItem",Position=UDim2.new(.5,3,0,194),Size=UDim2.new(.5,-10,0,30),Text=mode and "Cancelar" or "Fechar",TextSize=11,Font=Enum.Font.GothamBold});cancel.ZIndex=24
+    cancel.Activated:Connect(function()
+     if saveBusy then return end
+     if mode then editing[i]=nil;drafts[i]=nil else expanded[i]=nil end
+     redesenhar()
+    end)
+    edit.Activated:Connect(function()
+     if saveBusy then return end
+     if not mode then editing[i]=true;drafts[i]={n=it.n,q=it.q,bio=it.bio or ""};redesenhar();return end
+     local n=name.Text:match("^%s*(.-)%s*$")
+     if n=="" then mostrarAviso("Informe o nome do item.");return end
+     local confirm=opcional("ConfirmarSalvarFicha","RemoteFunction")
+     if not confirm then mostrarAviso("Atualize FichaServer para confirmar o salvamento.");return end
+     local items=Regras.copiar(ficha.itens)
+     items[i].n=n:sub(1,24);items[i].q=Regras.inteiro(qty.Text,1,999,it.q);items[i].bio=bio.Text:sub(1,3000)
+     local id=alvoFicha;saveBusy=true;edit.Text="Salvando..."
+     task.spawn(function()
+      local ok,d=pcall(function() return confirm:InvokeServer(id,{itens=items}) end)
+      saveBusy=false
+      if id~=alvoFicha then return end
+      if not ok or type(d)~="table" or not d.salvo then
+       mostrarAviso(type(d)=="table" and d.erro or "Falha ao salvar o item.")
+       if edit.Parent then edit.Text="Salvar" end
+       return
+      end
+      ficha.itens=type(d.ficha)=="table" and d.ficha.itens or items
+      editing[i]=nil;drafts[i]=nil;mostrarAviso("Item salvo.")
+      if scroll.Parent then redesenhar() end
+     end)
+    end)
+   end
+
 			local function mudar(delta)
+				if saveBusy then return end
 				it.q = math.clamp((tonumber(it.q) or 1) + delta, 0, 999)
 				if it.q <= 0 then
 					table.remove(ficha.itens, i)
+     table.clear(expanded);table.clear(editing);table.clear(drafts)
 				end
+				if drafts[i] then drafts[i].q=it.q end
 				salvarTabela("itens", ficha.itens)
 				redesenhar()
 			end
 
-			local men = botao(row, {
+			local men = botao(row, {Name="DiminuirQuantidade",
 				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -58, 0, 2),
 				Size = UDim2.fromOffset(20, 19), Text = "-", TextSize = 13,
 				Font = Enum.Font.GothamBold, BackgroundColor3 = COR.card2,
 			})
 			men.ZIndex = 23
-			local mai = botao(row, {
+			local mai = botao(row, {Name="AumentarQuantidade",
 				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -34, 0, 2),
 				Size = UDim2.fromOffset(20, 19), Text = "+", TextSize = 13,
 				Font = Enum.Font.GothamBold, BackgroundColor3 = COR.card2,
 			})
 			mai.ZIndex = 23
-			local apagar = botao(row, {
+			local apagar = botao(row, {Name="ApagarItem",
 				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, 2),
 				Size = UDim2.fromOffset(22, 19), Text = "x", TextSize = 11,
 				Font = Enum.Font.GothamBold, BackgroundColor3 = COR.ruim, TextColor3 = COR.branco,
@@ -1464,18 +1539,23 @@ local function construirInventario()
 			men.Activated:Connect(function() mudar(-1) end)
 			mai.Activated:Connect(function() mudar(1) end)
 			apagar.Activated:Connect(function()
+    if saveBusy then return end
 				table.remove(ficha.itens, i)
+    table.clear(expanded);table.clear(editing);table.clear(drafts)
+				if drafts[i] then drafts[i].q=it.q end
 				salvarTabela("itens", ficha.itens)
 				redesenhar()
 			end)
 		end
+	 scroll.CanvasSize=UDim2.fromOffset(0,nextY)
 	end
 
 	btn.Activated:Connect(function()
+  if saveBusy then return end
 		local nome = string.gsub(tostring(campo.Text or ""), "^%s*(.-)%s*$", "%1")
 		if nome == "" then return end
 		if #ficha.itens >= 40 then return end
-		table.insert(ficha.itens, { n = string.sub(nome, 1, 24), q = 1 })
+		table.insert(ficha.itens, { n = string.sub(nome, 1, 24), q = 1, bio="" })
 		campo.Text = ""
 		salvarTabela("itens", ficha.itens)
 		redesenhar()
@@ -2075,7 +2155,7 @@ construirHabilidades=function()
 end
 _G.Nexora_ResetEditores=function()
  ritualEditando=nil;ritualExpandido=nil;combateEditando=nil;combateExpandido=nil
- habilidadeEditando=nil;habilidadeExpandida=nil;barrasEditando=false
+ habilidadeEditando=nil;habilidadeExpandida=nil;barrasEditando=false;inventarioExpanded={};inventarioEditing={};inventarioDrafts={}
 end
 -- liga / desliga a aba ------------------------------------------
 local CONSTRUTORES = {
@@ -2111,6 +2191,7 @@ local function abrirAba(indice)
 end
 
 _G.Nexora_AbasAtualizar = function()
+ if abaAberta==3 and next(inventarioEditing) then return end
  if abaAberta==5 and combateEditando then return end
  if abaAberta==4 and ritualEditando then return end
  if abaAberta==7 and habilidadeEditando then return end
