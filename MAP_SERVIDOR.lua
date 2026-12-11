@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | MAP_SERVIDOR
+-- Nexora V4.4.0 | Plugin PC V1.9 | MAP_SERVIDOR
 -- Map lista places e usa as APIs internas para salvar antes de teleportar o grupo.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
@@ -173,4 +173,4 @@ Players.PlayerRemoving:Connect(function(p)
  if op then op.members[p]=nil;task.delay(.5,function() if active==op and #left(op)==0 then finish(op,"Grupo saiu desta place.") end end) end
 end)
 script.Destroying:Connect(function() if active then finish(active,"Map encerrado.") end end)
-print("[Nexora] Map V4.1.0: fichas/cena confirmadas antes da viagem e retorno por rota da sessao.")
+print("[Nexora] Map V4.4.0: fichas/cena confirmadas antes da viagem e retorno por rota da sessao.")

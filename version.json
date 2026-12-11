@@ -1,9 +1,9 @@
 {
   "product": "Nexora Tabletop",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "channel": "stable",
   "minimum_installer_version": "1.1.0",
-  "release_notes": "Plugin PC V1.8: Ctrl+esquerdo seleciona area; acoes coletivas 1/2/F/T/Z por token, P alterna visibilidade; tokens deitam com Z; modelos/pistas sem luz; interface mais fina e adaptada a tablet; limites por place 500 tokens, 350 modelos e 400 pistas. Persistencia V1.7 preservada. Publicar todas as places juntas. Validacao real Roblox pendente.",
+  "release_notes": "Plugin PC V1.9: Guide 1.9; Z troca frente/costas, X deita tokens; ambos individuais e coletivos. Ctrl+C copia um token com as quatro faces e o tamanho; Ctrl+V cria peca ao lado com ID proprio. Limites, permissoes, colisao e persistencia V1.8 preservados. Publicar todas as places. Teste real Roblox pendente.",
   "files": [
     {
       "name": "CAM_GUI",

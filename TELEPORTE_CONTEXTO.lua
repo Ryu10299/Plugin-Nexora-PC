@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | TELEPORTE_CONTEXTO
+-- Nexora V4.4.0 | Plugin PC V1.9 | TELEPORTE_CONTEXTO
 -- O primeiro jogador somente fornece o ticket de chegada; nunca define o save.
 local Http=game:GetService("HttpService")
 local Memory=game:GetService("MemoryStoreService")

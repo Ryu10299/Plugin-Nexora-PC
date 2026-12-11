@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | TOKEN_SERVIDOR
+-- Nexora V4.4.0 | Plugin PC V1.9 | TOKEN_SERVIDOR
 --[[
 TIPO: Script
 ONDE: ServerScriptService
@@ -211,7 +211,7 @@ local function normalizar(id)
  local num=assetDigits(id);return num and "rbxassetid://"..num or nil
 end
 
--- Catalogo V4.0: definicoes independentes das pecas colocadas no mapa.
+-- Catalogo V4.4.0: definicoes independentes das pecas colocadas no mapa.
 local function encontrarToken(p, id)
  if type(id)~="string" then return nil end
  for _,t in ipairs(boardDe(p).tokens) do if t.id==id then return t end end
@@ -1140,7 +1140,7 @@ local function retryPendingSources()
 end
 local function tokenAction(p,m,acao,b)
  if not m or m.Parent~=pecasFolder or m:GetAttribute("Tipo")~="img" or m:GetAttribute("Pista")==true or not podeMexer(p,m) or m:GetAttribute("SelecionadorId")~=p.UserId then return false end
- if (acao=="inverter" or acao=="deitar") and m:GetAttribute("Travado")==true then return false end
+ if (acao=="inverter" or acao=="deitar" or acao=="turn") and m:GetAttribute("Travado")==true then return false end
  if acao=="aparencia" then
   if b~=1 and b~=2 then return false end
   if b==2 and (not m:GetAttribute("frente2") or not m:GetAttribute("costas2")) then return false,"Token sem aparencia 2: "..tostring(m:GetAttribute("NomeToken") or m.Name) end
@@ -1148,6 +1148,9 @@ local function tokenAction(p,m,acao,b)
  elseif acao=="luz" then
   local novo=not (m:GetAttribute("Luz")==true);if b~=nil then novo=b==true end
   m:SetAttribute("Luz",novo)
+ elseif acao=="turn" then
+  m:SetAttribute("RotacaoY",((tonumber(m:GetAttribute("RotacaoY")) or 0)+180)%360)
+  aplicar(m)
  elseif acao=="deitar" then
   local previous=m:GetAttribute("Deitado")==true
   m:SetAttribute("Deitado",not previous)
@@ -1170,6 +1173,66 @@ local function tokenAction(p,m,acao,b)
  else return false end
  mudou=true;return true
 end
+
+-- Clipboard exclusivo por jogador no servidor. Nunca aceita imagens/tamanhos enviados pelo cliente.
+local tokenClipboard={};local clipboardClock={}
+local COPY_ATTRS={"TokenDefId","NomeToken","frente1","costas1","frente2","costas2","ImageId","Aparencia","W","H","RotacaoY","RotacaoInicial","Invertido","Deitado","Revelado","Luz","MovimentoLivre","CenaSemColisao"}
+local function clipboardAction(p,acao,source)
+ if acao=="pasteToken" then
+  if clipboardClock[p] and os.clock()-clipboardClock[p]<.1 then return end
+  clipboardClock[p]=os.clock()
+ end
+ if acao=="copyToken" then
+  local m=pecaDoCliente(p,source);local group=selectedGroups[p]
+  if not m or m:GetAttribute("Tipo")~="img" or m:GetAttribute("Pista")==true or not podeMexer(p,m) or m:GetAttribute("SelecionadorId")~=p.UserId or not group or #group~=1 or group[1]~=m then
+   pecaAviso:FireClient(p,{erro="Selecione somente um token que voce possa editar para copiar."});return
+  end
+  local base=m:FindFirstChild("Base");if not base then return end
+  local attrs={};for _,key in ipairs(COPY_ATTRS) do attrs[key]=m:GetAttribute(key) end
+  local foot=base.Position+Vector3.new(0,attrs.Invertido==true and BASE_ALT/2 or -BASE_ALT/2,0)
+  tokenClipboard[p]={attrs=attrs,origin=foot,pastes=0}
+  pecaAviso:FireClient(p,{clipboardStatus="Token copiado: quatro faces e tamanho preservados."});return
+ end
+ if acao~="pasteToken" then return end
+ local clip=tokenClipboard[p]
+ if not clip then pecaAviso:FireClient(p,{erro="Copie um token com Ctrl+C antes de colar."});return end
+ local attrs=clip.attrs;local origin=clip.origin
+ local w=tonumber(attrs.W) or PECA_W;local h=tonumber(attrs.H) or PECA_H
+ local step=math.max(BASE_TAM,w,attrs.Deitado==true and h or 0)+.4
+ local yaw=math.rad(tonumber(attrs.RotacaoY) or 0)
+ local right=Vector3.new(math.cos(yaw),0,-math.sin(yaw))
+ local forward=Vector3.new(math.sin(yaw),0,math.cos(yaw))
+ local m=nil;local accepted=nil
+ for attempt=1,8 do
+  local side=attempt%2==1 and 1 or -1
+  local ring=math.ceil(attempt/2)
+  local candidate=origin+right*(side*step*(clip.pastes+ring))
+  if attempt>4 then candidate=origin+forward*(side*step*(clip.pastes+ring-2)) end
+  local inverted=attrs.Invertido==true
+  local support=grid:superficie(candidate.X,candidate.Z,origin.Y+(inverted and -.2 or .2),inverted)
+  if support and math.abs(support.Y-origin.Y)<=(tonumber(grid.altura) or 3) then
+   local dest=Vector3.new(candidate.X,support.Y+(inverted and -.03 or .03),candidate.Z)
+   if not m then
+    m=criarPeca(p,"img",attrs.ImageId or attrs.frente1 or "",dest,w,h)
+    if not m then return end
+    for _,key in ipairs(COPY_ATTRS) do if attrs[key]~=nil then m:SetAttribute(key,attrs[key]) end end
+    -- Ownership belongs to the player pasting; never copy locks or the unique piece ID.
+    m:SetAttribute("Dono",p.UserId)
+   end
+   if grid:livre(m,dest) and grid:segmento(m,origin,dest) then accepted=dest;break end
+  end
+ end
+ if not m or not accepted then
+  if m then m:Destroy() end
+  pecaAviso:FireClient(p,{erro="Sem apoio/espaco livre ao lado para colar o token."});return
+ end
+ m.Base.CFrame=CFrame.new(accepted.X,accepted.Y+(attrs.Invertido==true and -BASE_ALT/2 or BASE_ALT/2),accepted.Z)*CFrame.Angles(0,0,math.pi/2)
+ aplicar(m);clip.pastes=clip.pastes+1;mudou=true
+ local ok,why=salvar(true)
+ if ok then pecaAviso:FireClient(p,{clipboardStatus="Token colado ao lado, com as mesmas faces e tamanho."})
+ else pecaAviso:FireClient(p,{erro="Token colado, mas save pendente: "..tostring(why)}) end
+end
+Players.PlayerRemoving:Connect(function(p) tokenClipboard[p]=nil;clipboardClock[p]=nil end)
 
 local groupDrag={};local groupClock={};local groupActionClock={}
 local function validGroup(p)
@@ -1194,7 +1257,7 @@ pecaControl.OnServerEvent:Connect(function(p,action,value,option)
   mudou=true;salvar(true);return
  end
  if action=="groupAction" then
-  if value~="aparencia" and value~="inverter" and value~="luz" and value~="deitar" then return end
+  if value~="aparencia" and value~="inverter" and value~="luz" and value~="deitar" and value~="turn" then return end
   if groupActionClock[p] and os.clock()-groupActionClock[p]<.05 then return end
   groupActionClock[p]=os.clock();groupDrag[p]=nil
   local failures={};local changed=false
@@ -1396,6 +1459,7 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
   return
  end
  if acao=="spawn" or acao=="spawnToken" then solicitar(p,acao,a,b,c);return end
+ if acao=="copyToken" or acao=="pasteToken" then clipboardAction(p,acao,a);return end
  if acao=="limparMapa" then
   if not ehMestre(p) or a~=true then return end
   for pl in pairs(selecionados) do liberar(pl) end
@@ -1404,7 +1468,7 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
   for _,pl in ipairs(Players:GetPlayers()) do avisar(pl) end
   return
  end
- if acao=="aparencia" or acao=="inverter" or acao=="deitar" then
+ if acao=="aparencia" or acao=="inverter" or acao=="deitar" or (acao=="turn" and typeof(a)=="Instance" and a:GetAttribute("Tipo")=="img") then
   local ok,why=tokenAction(p,pecaDoCliente(p,a),acao,b)
   if why then pecaAviso:FireClient(p,{erro=why}) end
   return

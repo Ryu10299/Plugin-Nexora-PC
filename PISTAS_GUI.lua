@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | PISTAS_GUI
+-- Nexora V4.4.0 | Plugin PC V1.9 | PISTAS_GUI
 -- O examinador usa uma copia LOCAL em WorldModel. Nenhuma rotacao e enviada ao servidor.
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
@@ -171,4 +171,4 @@ end)
 _G.Nexora_VerPista=abrir
 _G.Nexora_FecharPista=fechar
 script.Destroying:Connect(function() fechar();_G.Nexora_VerPista=nil;_G.Nexora_FecharPista=nil end)
-print("[Nexora] PistasGui V4.0 pronto")
+print("[Nexora] PistasGui V4.4.0 pronto")

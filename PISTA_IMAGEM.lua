@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | PISTA_IMAGEM
+-- Nexora V4.4.0 | Plugin PC V1.9 | PISTA_IMAGEM
 -- Fonte fisica editavel: duas faces independentes em uma parte de 0.1 stud.
 local PistaImagem={}
 function PistaImagem.criar(nome,frente,tras)

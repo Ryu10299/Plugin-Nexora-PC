@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | TOKEN_GUI
+-- Nexora V4.4.0 | Plugin PC V1.9 | TOKEN_GUI
 --[[
 TIPO: LocalScript
 ONDE: StarterPlayer > StarterPlayerScripts
@@ -385,7 +385,7 @@ criar("UIStroke", { Color = COR.ciano, Thickness = 2, Transparency = 0.25 }, btn
 local btnCam=criar("TextButton",{Name="BotaoCam",AnchorPoint=Vector2.new(1,0),Text="Cam",Size=UDim2.fromOffset(54,54),BackgroundColor3=COR.painel,TextColor3=COR.branco,TextSize=13,Font=Enum.Font.GothamBold,BorderSizePixel=0,ZIndex=10,Visible=false},gui)
 canto(8,btnCam);criar("UIStroke",{Color=COR.ciano,Thickness=2,Transparency=.25},btnCam)
 btnCam.Activated:Connect(function()
- if _G.Nexora_CamClique then _G.Nexora_CamClique() else warn("[Nexora] Instale CamGui e CamServer da V4.0.") end
+ if _G.Nexora_CamClique then _G.Nexora_CamClique() else warn("[Nexora] Instale CamGui e CamServer da V4.4.0.") end
 end)
 local tituloOpcoes=criar("TextLabel",{Name="TituloOpcoes",Text="Opções",BackgroundTransparency=1,TextColor3=COR.branco,TextSize=12,Font=Enum.Font.GothamMedium,TextXAlignment=Enum.TextXAlignment.Left},painel)
 local function ajustarTamanhos()
@@ -1343,7 +1343,7 @@ local function terminarArrasto(enviar)
 	end
 end
 
--- V4.0: plano estavel da V4.0, limite por gesto e clique sem deslocamento.
+-- V4.4.0: plano estavel da V4.4.0, limite por gesto e clique sem deslocamento.
 local LIMITE_ARRASTO=30 -- studs a partir do inicio; Alt remove somente este limite
 local function iniciarArrasto(m,x,y,pontoPego)
  local cam=workspace.CurrentCamera
@@ -1416,10 +1416,10 @@ end)
 -- Controles de toque: nunca aparecem num PC apenas por sua janela ser pequena.
 local oldTouch=playerGui:FindFirstChild("NexoraTokenTouchGui");if oldTouch then oldTouch:Destroy() end
 local touchGui=criar("ScreenGui",{Name="NexoraTokenTouchGui",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=500,ZIndexBehavior=Enum.ZIndexBehavior.Sibling},playerGui)
-local touchBar=criar("Frame",{Name="ControlesTokenMobile",AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,12),Size=UDim2.fromOffset(280,44),BackgroundColor3=COR.painel,BorderSizePixel=0,Visible=false,ZIndex=80},touchGui)
+local touchBar=criar("Frame",{Name="ControlesTokenMobile",AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,12),Size=UDim2.fromOffset(326,44),BackgroundColor3=COR.painel,BorderSizePixel=0,Visible=false,ZIndex=80},touchGui)
 canto(9,touchBar)
 local touchBtns={}
-for i,item in ipairs({{"1","aparencia",1,42},{"2","aparencia",2,42},{"luz","luz",nil,42},{"T","inverter",nil,42},{"Z","deitar",nil,42},{"P","reveal",nil,42}}) do
+for i,item in ipairs({{"1","aparencia",1,42},{"2","aparencia",2,42},{"luz","luz",nil,42},{"T","inverter",nil,42},{"Z","turn",nil,42},{"X","deitar",nil,42},{"P","reveal",nil,42}}) do
  local x=4+(i-1)*46
  local btn=criar("TextButton",{Name="Mobile_"..item[1],Text=item[1],Position=UDim2.fromOffset(x,4),Size=UDim2.fromOffset(item[4],36),BackgroundColor3=COR.card,TextColor3=COR.branco,TextSize=15,Font=Enum.Font.GothamBold,BorderSizePixel=0,ZIndex=81},touchBar);canto(6,btn)
  btn.Activated:Connect(function()
@@ -1439,13 +1439,13 @@ RunService.RenderStepped:Connect(function()
  touchBar.Position=UDim2.new(0,8,1,-48)
  local sc=touchBar:FindFirstChildOfClass("UIScale")
  if not sc then sc=criar("UIScale",{Scale=1},touchBar) end
- sc.Scale=math.min(1,math.max(.1,(vp.X-24)/280))
+ sc.Scale=math.min(1,math.max(.1,(vp.X-24)/326))
  if selected then
   local image=m:GetAttribute("Tipo")=="img" and m:GetAttribute("Pista")~=true
-  for _,n in ipairs({"1","2","T","Z","luz"}) do touchBtns[n].Visible=image end
+  for _,n in ipairs({"1","2","T","Z","X","luz"}) do touchBtns[n].Visible=image end
   touchBtns["P"].Visible=souMestre
   touchBtns["P"].BackgroundColor3=m:GetAttribute("Revelado")==true and COR.roxo or COR.card
-  touchBtns["Z"].BackgroundColor3=m:GetAttribute("Deitado")==true and COR.roxo or COR.card
+  touchBtns["X"].BackgroundColor3=m:GetAttribute("Deitado")==true and COR.roxo or COR.card
   touchBtns["1"].BackgroundColor3=m:GetAttribute("Aparencia")==1 and COR.roxo or COR.card
   touchBtns["2"].BackgroundColor3=m:GetAttribute("Aparencia")==2 and COR.roxo or COR.card
   touchBtns["luz"].BackgroundColor3=m:GetAttribute("Luz")==true and COR.roxo or COR.card
@@ -1456,7 +1456,7 @@ end)
 --==============================================================
 -- CLIQUE NO MAPA
 --==============================================================
--- V4.0: touchpad exclusivo de pecas; o dedo nao precisa acompanhar a hitbox.
+-- V4.4.0: touchpad exclusivo de pecas; o dedo nao precisa acompanhar a hitbox.
 local function celularReal() return UIS.TouchEnabled==true and (UIS.KeyboardEnabled~=true or entradaTouch()) end
 local pad=criar("Frame",{Name="ControlePecaTouch",AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,12,.5,0),Size=UDim2.fromOffset(178,216),BackgroundColor3=COR.painel,Visible=false,ZIndex=70},gui);canto(10,pad)
 criar("TextLabel",{Position=UDim2.fromOffset(8,4),Size=UDim2.new(1,-16,0,24),Text="Mover seleção",TextColor3=COR.ciano,TextSize=13,BackgroundTransparency=1,ZIndex=71},pad)
@@ -1620,6 +1620,13 @@ UIS.InputBegan:Connect(function(input, processado)
 	local tipo = input.UserInputType
  if tipo==Enum.UserInputType.Keyboard then
   if processado or guideOverlay or formulario or UIS:GetFocusedTextBox() then return end
+  local ctrl=UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.RightControl)
+  if ctrl and input.KeyCode==Enum.KeyCode.C then
+   local source=selecionada or (#groupSelection==1 and groupSelection[1])
+   if source and source.Parent and source:GetAttribute("Tipo")=="img" and source:GetAttribute("Pista")~=true then pecaControl:FireServer("copyToken",source)
+   else log("Selecione um unico token para copiar.") end
+   return
+  elseif ctrl and input.KeyCode==Enum.KeyCode.V then pecaControl:FireServer("pasteToken");return end
   if input.KeyCode==Enum.KeyCode.P and souMestre then
    if #groupSelection>0 then pecaControl:FireServer("groupReveal")
    elseif selecionada and selecionada.Parent then pecaControl:FireServer("reveal",selecionada) end
@@ -1632,7 +1639,8 @@ UIS.InputBegan:Connect(function(input, processado)
    elseif key==Enum.KeyCode.Two or key==Enum.KeyCode.KeypadTwo then pecaControl:FireServer("groupAction","aparencia",2)
    elseif key==Enum.KeyCode.F then pecaControl:FireServer("groupAction","luz")
    elseif key==Enum.KeyCode.T then pecaControl:FireServer("groupAction","inverter")
-   elseif key==Enum.KeyCode.Z then pecaControl:FireServer("groupAction","deitar") end
+   elseif key==Enum.KeyCode.Z then pecaControl:FireServer("groupAction","turn")
+   elseif key==Enum.KeyCode.X then pecaControl:FireServer("groupAction","deitar") end
    return
   end
   local m=selecionada
@@ -1643,7 +1651,8 @@ UIS.InputBegan:Connect(function(input, processado)
     pecaControl:FireServer("aparencia",m,2)
    elseif input.KeyCode==Enum.KeyCode.T then pecaControl:FireServer("inverter",m)
    elseif input.KeyCode==Enum.KeyCode.R and m:GetAttribute("Tipo")=="obj" then pecaControl:FireServer("rotate",m)
-   elseif input.KeyCode==Enum.KeyCode.Z and m:GetAttribute("Tipo")=="img" and m:GetAttribute("Pista")~=true then pecaControl:FireServer("deitar",m)
+   elseif input.KeyCode==Enum.KeyCode.Z and m:GetAttribute("Tipo")=="img" and m:GetAttribute("Pista")~=true then pecaControl:FireServer("turn",m)
+   elseif input.KeyCode==Enum.KeyCode.X and m:GetAttribute("Tipo")=="img" and m:GetAttribute("Pista")~=true then pecaControl:FireServer("deitar",m)
    elseif input.KeyCode==Enum.KeyCode.F then pecaControl:FireServer("luz",m) end
   end
   return
@@ -1800,7 +1809,7 @@ task.spawn(function()
 	end
 end)
 
--- V4.3: 1/2 escolhem aparencia propria, T inverte, Z deita tokens e F alterna sua luz.
+-- V4.4.0: 1/2 escolhem aparencia propria, T inverte, Z troca frente/costas e X deita tokens e F alterna sua luz.
 
 --==============================================================
 -- BOTOES DO BOARD
@@ -2357,6 +2366,7 @@ end)
 -- AVISOS DO SERVIDOR
 --==============================================================
 pecaAviso.OnClientEvent:Connect(function(d)
+ if type(d)=="table" and d.clipboardStatus then log(d.clipboardStatus);return end
  if type(d)=="table" and d.redimRecusado and alcaArrasto and alcaArrasto.m==d.redimRecusado then alcaArrasto=nil end
 	if type(d)=="table" then
   if d.avisoPersistencia then log(d.avisoPersistencia) end
@@ -2393,13 +2403,13 @@ do
   local box=criar("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1,-24,1,-32),BackgroundColor3=COR.fundo,BorderSizePixel=0,ZIndex=111},guideOverlay)
   criar("UISizeConstraint",{MaxSize=Vector2.new(520,560)},box);canto(12,box)
   criar("UIStroke",{Color=COR.ciano,Thickness=1.5},box)
-  criar("TextLabel",{Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-60,0,48),Text="Nexora Tabletop\nGuide • Versao 4.3",TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,TextColor3=COR.ciano,TextSize=17,Font=Enum.Font.GothamBold,ZIndex=112},box)
+  criar("TextLabel",{Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-60,0,48),Text="Nexora Tabletop\nGuide • Versao 1.9 | Projeto 4.4.0",TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,TextColor3=COR.ciano,TextSize=17,Font=Enum.Font.GothamBold,ZIndex=112},box)
   local x=criar("TextButton",{Position=UDim2.new(1,-38,0,10),Size=UDim2.fromOffset(28,28),Text="X",BackgroundColor3=COR.card,TextColor3=COR.branco,ZIndex=112},box)
   x.Activated:Connect(function() guideOverlay:Destroy();guideOverlay=nil end)
   local sc=criar("ScrollingFrame",{Position=UDim2.fromOffset(14,65),Size=UDim2.new(1,-28,1,-79),BackgroundTransparency=1,BorderSizePixel=0,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.fromOffset(0,0),ScrollBarThickness=4,ZIndex=112},box)
   criar("UIListLayout",{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder},sc)
   local items={
-   {"Selecao por area","PC: arraste com o botao esquerdo num espaco vazio, sem selecao. Pecas totalmente dentro do retangulo entram no grupo; arraste uma delas. P revela todas para o Mestre; Esc libera. Tokens, modelos e pistas incluidos."},
+   {"Selecao por area","PC: segure Ctrl + esquerdo num espaco vazio, sem selecao individual. Pecas totalmente dentro entram no grupo; arraste uma delas. 1/2/F/T/Z/X agem nos tokens; P alterna a visibilidade de cada item para o Mestre; Esc libera."},
    {"Selecionar e mover","PC: clique seleciona, arraste para mover. Celular: toque na peca e arraste o dedo no painel esquerdo. Soltar libera a selecao."},
    {"1 / 2 — Aparencia","Com um token selecionado, 1 escolhe a primeira aparencia e 2 escolhe a segunda. No celular/tablet, botoes no canto inferior esquerdo. Cada token usa suas proprias faces."},
    {"T — Inverter","Com token selecionado, inverte, leva o apoio/colisao ao teto e permite arrastar no teto. T novamente retorna ao piso."},
@@ -2408,11 +2418,13 @@ do
    {"Pistas de imagem","No cadastro: Frente (imagem 1), Tras (imagem 2) OU ID de modelo. Imagens geram uma parte de 0.1 stud; cada face tem sua textura."},
    {"Respirar / Anacronismo","Respirar controla um movimento vertical lento da camera. Anacronismo dura 5 segundos; a nevoa continua opcional durante o ciclo."},
    {"R — Model 3D","Gira apenas um Model 3D selecionado em 90 graus; nao troca aparencias de imagem."},
-   {"Z — Deitar tokens","Alterna deitado/em pe, individualmente ou para todos os tokens selecionados. Nao afeta modelos/pistas."},
+   {"Z — Frente / costas","Gira o rumo do token em 180 graus para alternar frente/costas da aparencia atual. Z novamente retorna. Funciona individualmente e em grupo; nao troca 1/2."},
+   {"X — Deitar tokens","Alterna deitado/em pe, individualmente ou para todos os tokens selecionados. Nao afeta modelos/pistas."},
+   {"Ctrl+C / Ctrl+V — Copiar e colar","Selecione um unico token e pressione Ctrl+C. Ctrl+V cria uma nova peca ao lado, com Frente 1/2, Costas 1/2, mesma largura/altura, aparencia, rumo e postura. Clipboard vale neste servidor; cada copia tem ID proprio e respeita limite/colisao/apoio."},
    {"F — Iluminacao","Somente tokens (nunca modelos/pistas): liga/desliga a luz frontal de 180 graus. Em imagens, a luz segue a camera dentro do setor frontal de 180; atras volta ao rumo."},
    {"ALT + arrastar","Remove o limite de 30 studs por arrasto e permite apontar outro andar. Sem ALT, preserva o andar e acompanha degraus."},
-   {"Camera — Frente e costas","A imagem continua em pe e acompanha a camera. Setor frontal de 180 graus mostra Frente 1/2; os 180 graus atras mostram Costas. 1/2 preservam o lado; Z alterna a postura."},
-   {"Ctrl + esquerdo — Area","Segure Ctrl e arraste o botao esquerdo no vazio, sem selecao individual. Soltar Ctrl cancela a area. Selecione tokens/modelos/pistas; 1, 2, F, T, Z agem nos tokens; P alterna cada item para o Mestre."},
+   {"Camera — Frente e costas","A imagem continua em pe e acompanha a camera. Setor frontal de 180 graus mostra Frente 1/2; os 180 graus atras mostram Costas. 1/2 preservam o lado; Z troca frente/costas e X alterna a postura."},
+   {"Ctrl + esquerdo — Area","Segure Ctrl e arraste o botao esquerdo no vazio, sem selecao individual. Soltar Ctrl cancela a area. Selecione tokens/modelos/pistas; 1, 2, F, T, Z, X agem nos tokens; P alterna cada item para o Mestre."},
    {"Adicionar / arrastar card","Cadastre nome e faces. Arraste o card ao mapa para colocar diretamente, sem pedidos ao Mestre. Aceita Terrain, andares e pisos sem colisao."},
    {"Limpar","Exclusivo do Mestre: confirma antes de apagar todos os tokens e Models colocados no mapa. Preserva o catalogo."},
    {"Cam","Mestre: Players OFF/ON, Camera Livre e Seguir Camera. Player: Camera Livre se autorizado. O avatar invisivel acompanha a camera e reaparece no ponto final ao sair."},

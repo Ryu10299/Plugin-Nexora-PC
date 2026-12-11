@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | PLACES_REGRAS
+-- Nexora V4.4.0 | Plugin PC V1.9 | PLACES_REGRAS
 -- Catalogo do Universe atual, exclusivamente por API nativa; nenhuma lista manual.
 local Asset=game:GetService("AssetService")
 local R={};local cached=nil;local expires=0;local reading=false

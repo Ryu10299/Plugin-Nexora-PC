@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | CAM_GUI
+-- Nexora V4.4.0 | Plugin PC V1.9 | CAM_GUI
 -- Barra rapida pequena ao lado de Guide; board CAM com Balancar e Zoom.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
@@ -40,7 +40,7 @@ local status=make("TextLabel",{Position=UDim2.fromOffset(12,268),Size=UDim2.new(
 local rapida=make("Frame",{Name="CamRapida",AnchorPoint=Vector2.new(0,1),Position=UDim2.new(0,94,1,-14),Size=UDim2.fromOffset(244,32),BackgroundColor3=C.bg,BackgroundTransparency=0.06,BorderSizePixel=0,Visible=false},gui)
 make("UICorner",{CornerRadius=UDim.new(0,10)},rapida)
 make("UIStroke",{Color=C.cyan,Thickness=1,Transparency=.35},rapida)
-local lblVel=make("TextLabel",{Position=UDim2.fromOffset(4,0),Size=UDim2.fromOffset(58,32),Text="V4.0 Z70",TextColor3=C.cyan,TextSize=10,Font=Enum.Font.GothamBold,BackgroundTransparency=1,TextWrapped=true},rapida)
+local lblVel=make("TextLabel",{Position=UDim2.fromOffset(4,0),Size=UDim2.fromOffset(58,32),Text="V4.4.0 Z70",TextColor3=C.cyan,TextSize=10,Font=Enum.Font.GothamBold,BackgroundTransparency=1,TextWrapped=true},rapida)
 
 --==============================================================
 -- ESTADO
@@ -310,6 +310,6 @@ end)
 p.CharacterAdded:Connect(function() if state.modo=="normal" then terminar() end end)
 p:GetAttributeChangedSignal("NexoraPapel"):Connect(function() invoke("dados") end)
 invoke("dados")
-print("[Nexora] CamGui V4.0 pronto")
+print("[Nexora] CamGui V4.4.0 pronto")
 
 script.Destroying:Connect(function() if camLayoutConn then camLayoutConn:Disconnect() end;if cameraChanged then cameraChanged:Disconnect() end;terminar();Run:UnbindFromRenderStep("NexoraCamera");_G.Nexora_CamClique=nil;_G.Nexora_CamFechar=nil end)

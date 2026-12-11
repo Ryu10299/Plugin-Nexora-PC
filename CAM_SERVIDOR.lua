@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | CAM_SERVIDOR
+-- Nexora V4.4.0 | Plugin PC V1.9 | CAM_SERVIDOR
 -- Permissoes e personagem no servidor; somente o Mestre lider envia o enquadramento.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
@@ -164,4 +164,4 @@ Players.PlayerRemoving:Connect(function(p)
 end)
 for _,p in ipairs(Players:GetPlayers()) do ligar(p) end
 game:BindToClose(function() for p in pairs(backups) do restaurar(p) end end)
-print("[Nexora] CamServer V4.0 pronto")
+print("[Nexora] CamServer V4.4.0 pronto")

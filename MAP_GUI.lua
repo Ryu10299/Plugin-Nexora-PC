@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | MAP_GUI
+-- Nexora V4.4.0 | Plugin PC V1.9 | MAP_GUI
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")
@@ -8,7 +8,7 @@ local rem=RS:WaitForChild("OrdemRemotes",25)
 local get=rem and rem:WaitForChild("MapPlacesDados",15)
 local control=rem and rem:WaitForChild("MapPlacesControl",15)
 local events=rem and rem:WaitForChild("MapPlacesAviso",15)
-if not get or not control or not events then warn("[Nexora] Instale MapServer, PlacesRegras e TeleporteContexto V4.0.1.");return end
+if not get or not control or not events then warn("[Nexora] Instale MapServer, PlacesRegras e TeleporteContexto V4.4.0.");return end
 local C={bg=Color3.fromRGB(8,11,22),card=Color3.fromRGB(23,33,58),white=Color3.fromRGB(232,240,255),cyan=Color3.fromRGB(110,170,195),red=Color3.fromRGB(210,75,90)}
 local function make(cl,props,parent) local o=Instance.new(cl);for k,v in pairs(props or {}) do o[k]=v end;o.Parent=parent;return o end
 local function round(o) make("UICorner",{CornerRadius=UDim.new(0,8)},o) end

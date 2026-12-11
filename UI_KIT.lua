@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | UI_KIT
+-- Nexora V4.4.0 | Plugin PC V1.9 | UI_KIT
 --[[
 TIPO: ModuleScript
 ONDE: ReplicatedStorage

@@ -1,4 +1,4 @@
--- Nexora V4.3.0 | Plugin PC V1.8 | CLIMA_GUI
+-- Nexora V4.4.0 | Plugin PC V1.9 | CLIMA_GUI
 --[[
 TIPO: LocalScript
 ONDE: StarterPlayer > StarterPlayerScripts
