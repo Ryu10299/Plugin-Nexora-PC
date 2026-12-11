@@ -1,4 +1,4 @@
--- Nexora V4.1.0 | Plugin PC V1.6 | TOKEN_SERVIDOR
+-- Nexora V4.2.0 | Plugin PC V1.7 | TOKEN_SERVIDOR
 --[[
 TIPO: Script
 ONDE: ServerScriptService
@@ -88,6 +88,12 @@ local function mergeList(old,new,key,deleted)
 end
 local function mergeSources(old,new)
  local list=mergeList(old,new,"nome")
+ local newer={}
+ for _,v in ipairs(type(old)=="table" and old or {}) do newer[v.nome]=v end
+ for i,v in ipairs(list) do
+  local previous=newer[v.nome]
+  if previous and (tonumber(previous.stamp) or 0)>(tonumber(v.stamp) or 0) then list[i]=previous end
+ end
  local archived={}
  for _,v in ipairs(list) do if v.original and v.oculto then archived[v.original]=math.max(archived[v.original] or 0,tonumber(v.stamp) or 0) end end
  for _,v in ipairs(list) do if archived[v.nome] and (tonumber(v.stamp) or 0)<=archived[v.nome] then v.oculto=true end end
@@ -108,6 +114,9 @@ end
 local lastPositions={}
 local refreshPending=false
 local refreshReturn=function() end
+local unresolvedPieces={}
+local retainedSources={}
+local restorationWarnings={}
 local transferCommitted=false
 local seq = 0
 local mudou = false
@@ -160,17 +169,30 @@ local function podeMexer(p, m, movimento)
 	return d == p.UserId
 end
 
-selecionar.OnServerInvoke = function(p, m)
- if remotes:GetAttribute("CenaCarregando")==true then return false end
- if m == nil then liberar(p); return true end
- if typeof(m) ~= "Instance" or not m:IsA("Model") or m.Parent ~= pecasFolder then return false end
- if not podeMexer(p, m, true) then return false end
- if not ehMestre(p) and not m:GetAttribute("Revelado") and m:GetAttribute("Dono")~=p.UserId then return false end
- liberar(p)
- selecionados[p] = m
- m:SetAttribute("SelecionadorId", p.UserId); m:SetAttribute("SelecionadorNome", p.Name)
+local selectedGroups={}
+local function clearGroup(p)
+ for _,m in ipairs(selectedGroups[p] or {}) do
+  if m.Parent and m:GetAttribute("SelecionadorId")==p.UserId then m:SetAttribute("SelecionadorId",nil);m:SetAttribute("SelecionadorNome",nil) end
+ end
+ selectedGroups[p]=nil;liberar(p)
+end
+selecionar.OnServerInvoke=function(p,m)
+ if remotes:GetAttribute("CenaCarregando")==true or remotes:GetAttribute("MapTeleportando")==true then return false end
+ if m==nil then clearGroup(p);return true end
+ local group=type(m)=="table" and m or {m}
+ if #group==0 or #group>300 or not p:GetAttribute("NexoraPapel") then return false end
+ local accepted,seen={},{}
+ for _,item in ipairs(group) do
+  if typeof(item)~="Instance" or not item:IsA("Model") or item.Parent~=pecasFolder or seen[item] or not podeMexer(p,item,true) then return false end
+  if not ehMestre(p) and not item:GetAttribute("Revelado") and item:GetAttribute("Dono")~=p.UserId then return false end
+  seen[item]=true;accepted[#accepted+1]=item
+ end
+ clearGroup(p);selectedGroups[p]=accepted
+ if #accepted==1 then selecionados[p]=accepted[1] end
+ for _,item in ipairs(accepted) do item:SetAttribute("SelecionadorId",p.UserId);item:SetAttribute("SelecionadorNome",p.Name) end
  return true
 end
+Players.PlayerRemoving:Connect(clearGroup)
 --==============================================================
 -- CATALOGO DE IMAGENS
 --==============================================================
@@ -330,18 +352,17 @@ local function arquivarFonte(fonte,pista)
  return novo
 end
 local function listaObjetos()
-	local out = {}
-	local pasta = pastaObjetos()
-	if not pasta then return out end
-	for _, c in ipairs(pasta:GetChildren()) do
-		if (c:IsA("Model") or c:IsA("BasePart")) and c:GetAttribute("CatalogoOculto")~=true then
-			table.insert(out, c.Name)
-		end
-	end
-	table.sort(out)
-	return out
+ local out,seen,archived={},{},{}
+ local folder=pastaObjetos()
+ for _,m in ipairs(folder:GetChildren()) do
+  if m:GetAttribute("CatalogoOculto")==true and m:GetAttribute("NomeCatalogoOriginal") then archived[m:GetAttribute("NomeCatalogoOriginal")]=true end
+  if (m:IsA("Model") or m:IsA("BasePart")) and m:GetAttribute("CatalogoOculto")~=true then out[#out+1]=m.Name;seen[m.Name]=true end
+ end
+ for name,v in pairs(retainedSources[folder.Name] or {}) do
+  if not seen[name] and not archived[name] and not v.oculto then out[#out+1]=name end
+ end
+ table.sort(out);return out
 end
-
 --==============================================================
 -- PECAS
 --==============================================================
@@ -441,8 +462,10 @@ local function montar(tipo, valor, pos, w, h, revelado, luz, dono)
 end
 
 local function criarPeca(p, tipo, valor, pos, w, h)
-	if #pecasFolder:GetChildren() >= LIMITE_TOTAL then return nil end
+	local pending=0;for _ in pairs(unresolvedPieces) do pending=pending+1 end
+ if #pecasFolder:GetChildren()+pending >= LIMITE_TOTAL then return nil end
 	local m = montar(tipo, valor, pos, w, h, false, false, p.UserId)
+ m:SetAttribute("NexoraPieceId",HttpService:GenerateGUID(false))
  m:SetAttribute("MovimentoLivre",ehMestre(p))
 	mudou = true
 	return m
@@ -479,20 +502,20 @@ end
 --==============================================================
 local store, temStore = nil, false
 local recoveryStore=nil
-pcall(function()
-	store = DataStoreService:GetDataStore("OrdemP_Pecas_v2")
- libraryStore=DataStoreService:GetDataStore("Nexora_MasterImports_v406")
- recoveryStore=DataStoreService:GetDataStore("Nexora_SceneRecovery_v406")
-	temStore = store ~= nil
-end)
+pcall(function() store=DataStoreService:GetDataStore("OrdemP_Pecas_v2") end)
+temStore=store~=nil
+pcall(function() libraryStore=DataStoreService:GetDataStore("Nexora_MasterImports_v406") end)
+pcall(function() recoveryStore=DataStoreService:GetDataStore("Nexora_SceneRecovery_v406") end)
 
 local function serializarPecas()
 	local lista = {}
+ for _,it in pairs(unresolvedPieces) do lista[#lista+1]=it end
 	for _, m in ipairs(pecasFolder:GetChildren()) do
 		if m:IsA("Model") then
 			local base = m:FindFirstChild("Base")
 			if base then
-				table.insert(lista, {
+				if not m:GetAttribute("NexoraPieceId") then m:SetAttribute("NexoraPieceId",HttpService:GenerateGUID(false)) end
+    table.insert(lista, {uid=m:GetAttribute("NexoraPieceId"),
 					t = m:GetAttribute("Tipo") or "img",
 					v = m:GetAttribute("ImageId") or m:GetAttribute("TokenName") or "",
 					x = base.Position.X,
@@ -559,10 +582,15 @@ local function catalogSnapshot(folder)
    if nodes then v.nodes=nodes
    elseif m:GetAttribute("ImagemPista")==true then v.imagem=true;v.frente=m:GetAttribute("Frente");v.tras=m:GetAttribute("Tras")
    elseif id then v.id=id;warn("[Nexora] Fonte "..m.Name.." salva por ID; geometria nao serializavel.")
-   else error("Nao foi possivel preservar a fonte "..m.Name..". Converta CSG para MeshPart.") end
+   else
+    local previous=(retainedSources[folder.Name] or {})[m.Name]
+    if previous then v=previous else error("Fonte sem snapshot nem ID: "..m.Name..". Converta CSG para MeshPart.") end
+   end
    out[#out+1]=v
   end
  end
+ local found={};for _,v in ipairs(out) do found[v.nome]=true end
+ for name,v in pairs(retainedSources[folder.Name] or {}) do if not found[name] then out[#out+1]=v end end
  return out
 end
 local function avatarSnapshot()
@@ -675,6 +703,7 @@ local function reconstruir(it,semColisao)
  	local w = tonumber(it.w) or PECA_W
  	local h = tonumber(it.h) or PECA_H
  	local m=montar(tipo, it.v or "", pos, w, h, it.r == true, it.l == true, tonumber(it.d) or 0)
+   m:SetAttribute("NexoraPieceId",it.uid or HttpService:GenerateGUID(false))
    m:SetAttribute("CenaSemColisao",semColisao==true or it.semColisao==true)
    m:SetAttribute("MovimentoLivre",it.livre==true);m:SetAttribute("Colisao",not semColisao and it.colisao==true);m:SetAttribute("Travado",it.travado==true)
    if it.profundidade then m:SetAttribute("D",tonumber(it.profundidade)) end
@@ -682,7 +711,7 @@ local function reconstruir(it,semColisao)
    if it.invertido==true then local base=m:FindFirstChild("Base");base.CFrame=CFrame.new(pos.X,pos.Y-BASE_ALT/2,pos.Z)*CFrame.Angles(0,0,math.pi/2) end
    m:SetAttribute("RotacaoY",(tonumber(it.rotacao) or 0)%360)
    m:SetAttribute("RotacaoInicial",(tonumber(it.rotacaoInicial) or tonumber(it.rotacao) or 0)%360)
-   if it.pista==true then m:SetAttribute("Pista",true);m:SetAttribute("PistaId",it.pistaId);m:SetAttribute("Revelado",true) end
+   if it.pista==true then m:SetAttribute("Pista",true);m:SetAttribute("PistaId",it.pistaId);m:SetAttribute("Revelado",it.r==true) end
    if tipo=="img" then
     local t=type(it.token)=="table" and validarToken(it.token) or nil
     if t then t.id=it.token.id;atributosToken(m,t)
@@ -696,7 +725,7 @@ end
 local savedAvatars={}
 local avatarHooks={}
 local playersHooked=false
-local function restoreCatalog(list,folder,pista)
+local function restoreOne(list,folder,pista)
  for _,v in ipairs(type(list)=="table" and list or {}) do
   if type(v)~="table" or type(v.nome)~="string" then error("Catalogo invalido") end
   local m=folder:FindFirstChild(v.nome)
@@ -721,6 +750,33 @@ local function restoreCatalog(list,folder,pista)
   end
   m:SetAttribute("CatalogoStamp",v.stamp);m:SetAttribute("NomeCatalogoOriginal",v.original);m:SetAttribute("AssetId",tonumber(v.id));m:SetAttribute("CatalogoDono",tonumber(v.dono));m:SetAttribute("CatalogoOculto",v.oculto==true)
   if pista then m:SetAttribute("Pista",true) end
+ end
+end
+local function restoreCatalog(list,folder,pista)
+ retainedSources[folder.Name]=retainedSources[folder.Name] or {}
+ for _,v in ipairs(type(list)=="table" and list or {}) do
+  if type(v)=="table" and type(v.nome)=="string" then
+   retainedSources[folder.Name][v.nome]=v
+   local ok,why=pcall(function() restoreOne({v},folder,pista) end)
+   if not ok then restorationWarnings[#restorationWarnings+1]=v.nome..": "..tostring(why);warn("[Nexora] Fonte preservada, restauracao pendente: "..tostring(why)) end
+  else error("Registro de catalogo invalido; leitura principal protegida.") end
+ end
+end
+local function restorePieces(items)
+ for i,it in ipairs(items) do
+  if type(it)~="table" then error("Registro de peca invalido") end
+  it.uid=it.uid or ("legacy_"..tostring(game.PlaceId).."_"..tostring(i))
+  local ok,m=pcall(function()
+   if it.t=="obj" then
+    local folder=it.pista and pastaPistas() or pastaObjetos()
+    if not folder:FindFirstChild(it.v) then error("Fonte ausente: "..tostring(it.v)) end
+   end
+   return reconstruir(it)
+  end)
+  if ok and m then unresolvedPieces[it.uid]=nil
+  else
+   for _,partial in ipairs(pecasFolder:GetChildren()) do if partial:GetAttribute("NexoraPieceId")==it.uid then partial:Destroy() end end
+   unresolvedPieces[it.uid]=it;restorationWarnings[#restorationWarnings+1]="Peca "..it.uid..": "..tostring(m) end
  end
 end
 local function carregar()
@@ -765,14 +821,16 @@ local function carregar()
   boards=type(data.boards)=="table" and data.boards or {}
   papeis=type(data.papeis)=="table" and data.papeis or {}
   savedAvatars=type(data.avatars)=="table" and data.avatars or {};lastPositions=savedAvatars
-  for _,it in ipairs(data.pecas) do
-   if it.t=="obj" then
-    local folder=it.pista and pastaPistas() or pastaObjetos()
-    if not folder:FindFirstChild(it.v) then error("Fonte da peca ausente: "..tostring(it.v)) end
-   end
-   if not reconstruir(it) then error("Peca invalida") end
-  end
+  restorePieces(data.pecas)
  end)
+ if ok then
+  for _,p in ipairs(Players:GetPlayers()) do
+   local role=papeis[chave(p)]
+   if (role=="Mestre" or role=="Player") and not p:GetAttribute("NexoraPapel") then p:SetAttribute("NexoraPapel",role) end
+  end
+  remotes:SetAttribute("NexoraRestauracaoPendente",#restorationWarnings)
+  if #restorationWarnings>0 then warn("[Nexora] Itens pendentes preservados no save; outros itens e imports continuam disponiveis.") end
+ end
  loaded=true;loadFailed=not ok;lastLoadError=not ok and tostring(err) or nil;mudou=false
  if not ok then warn("[Nexora] Restauracao incompleta; dados anteriores protegidos: "..tostring(err)) end
  local function restoreAvatar(p,char)
@@ -916,6 +974,14 @@ local function confirmImport(p,flag,value)
  local data={}; -- dados completos enviados por avisar apos o retorno
  data[flag]=value;pecaAviso:FireClient(p,data);return true
 end
+local function pendingCatalog()
+ local out={}
+ for name,list in pairs(retainedSources) do
+  local folder=name=="Pistas" and pastaPistas() or pastaObjetos()
+  for key,v in pairs(list) do if not v.oculto and not folder:FindFirstChild(key) then out[key]="Fonte preservada no save; restauracao pendente de asset/permissao." end end
+ end
+ return out
+end
 local function dadosDe(p)
  if ehMestre(p) and not libraryLoaded[chave(p)] then
   local ok,why=ensureMasterLibrary(p)
@@ -933,6 +999,7 @@ local function dadosDe(p)
   pistas = b.pistas,
   cores = b.cores,
 		objetos = listaObjetos(),
+  pendencias=pendingCatalog(),restauracaoPendente=#restorationWarnings,saveEstado=remotes:GetAttribute("NexoraSaveEstado"),saveAviso=remotes:GetAttribute("NexoraSaveAviso"),
 	}
 end
 
@@ -978,9 +1045,9 @@ pecasFolder.ChildRemoved:Connect(function(m)
  local v=cacheColisao[m];if v then v.clone:Destroy();cacheColisao[m]=nil end
 end)
 local grid={}
-function grid:params(m)
+function grid:params(m,ignore)
  local list={}
- for owner,v in pairs(cacheColisao) do if owner~=m and owner.Parent then table.insert(list,v.clone) end end
+ for owner,v in pairs(cacheColisao) do if owner~=m and owner.Parent and not (ignore and ignore[owner]) then table.insert(list,v.clone) end end
  local rp=RaycastParams.new();rp.FilterType=Enum.RaycastFilterType.Include;rp.FilterDescendantsInstances=list;rp.RespectCanCollide=true
  local op=OverlapParams.new();op.FilterType=Enum.RaycastFilterType.Include;op.FilterDescendantsInstances=list;op.RespectCanCollide=true
  return rp,op,#list
@@ -991,8 +1058,8 @@ function grid:volume(m,p,w,h,d)
  local center=p+Vector3.new(0,(m:GetAttribute("Invertido")==true and -1 or 1)*(size.Y/2+.035),0)
  return CFrame.new(center)*CFrame.Angles(0,math.rad(tonumber(m:GetAttribute("RotacaoY")) or 0),0),size
 end
-function grid:livre(m,p,w,h,d)
- local _,op,n=self:params(m);if n==0 then return true end
+function grid:livre(m,p,w,h,d,ignore)
+ local _,op,n=self:params(m,ignore);if n==0 then return true end
  local cf,size=self:volume(m,p,w,h,d)
  return #workspace:GetPartBoundsInBox(cf,size,op)==0
 end
@@ -1007,9 +1074,9 @@ function grid:superficie(x,z,y,up)
 end
 function grid:teto(x,z,y) return self:superficie(x,z,y,true) end
 function grid:destino(m,p) return posicaoOk(p) end
-function grid:segmento(m,a,b)
- local rp,_,n=self:params(m);if n==0 then return true end
- local delta=b-a;if delta.Magnitude<.001 then return self:livre(m,b) end
+function grid:segmento(m,a,b,ignore)
+ local rp,_,n=self:params(m,ignore);if n==0 then return true end
+ local delta=b-a;if delta.Magnitude<.001 then return self:livre(m,b,nil,nil,nil,ignore) end
  local walked=0
  while walked<delta.Magnitude do
   local distance=math.min(512,delta.Magnitude-walked)
@@ -1018,7 +1085,7 @@ function grid:segmento(m,a,b)
   if hit then return false end
   walked=walked+distance
  end
- return self:livre(m,b)
+ return self:livre(m,b,nil,nil,nil,ignore)
 end
 function grid:avancar(m,a,b)
  if self:segmento(m,a,b) then return b end
@@ -1043,6 +1110,68 @@ local function spawnSeguro(p,tipo,valor,pos,w,h,profundidade)
  aplicar(m);return m
 end
 
+local function retryPendingSources()
+ restorationWarnings={}
+ for name,list in pairs(retainedSources) do
+  local folder=name=="Pistas" and pastaPistas() or pastaObjetos()
+  local missing={};for _,v in pairs(list) do if not folder:FindFirstChild(v.nome) then missing[#missing+1]=v end end
+  restoreCatalog(missing,folder,name=="Pistas")
+ end
+ local items={};for _,it in pairs(unresolvedPieces) do items[#items+1]=it end
+ restorePieces(items)
+ remotes:SetAttribute("NexoraRestauracaoPendente",#restorationWarnings)
+end
+local groupDrag={};local groupClock={}
+local function validGroup(p)
+ local group=selectedGroups[p]
+ if not group or #group==0 then return nil end
+ for _,m in ipairs(group) do
+  if m.Parent~=pecasFolder or m:GetAttribute("SelecionadorId")~=p.UserId or not podeMexer(p,m,true) then return nil end
+ end
+ return group
+end
+pecaControl.OnServerEvent:Connect(function(p,action,value)
+ if action~="groupBegin" and action~="groupMove" and action~="groupEnd" and action~="groupReveal" and action~="restorePending" then return end
+ if not loaded or loadFailed or remotes:GetAttribute("CenaCarregando")==true or remotes:GetAttribute("MapTeleportando")==true then return end
+ if action=="restorePending" then
+  if not ehMestre(p) then return end
+  retryPendingSources();mudou=true;salvar(true);return
+ end
+ local group=validGroup(p);if not group then return end
+ if action=="groupReveal" then
+  if not ehMestre(p) then return end
+  for _,m in ipairs(group) do m:SetAttribute("Revelado",true) end
+  mudou=true;salvar(true);return
+ end
+ local final=action=="groupEnd"
+ if final then action="groupMove" end
+ if action=="groupBegin" then
+  local origins={}
+  for _,m in ipairs(group) do
+   if m:GetAttribute("Travado")==true then return end
+   local base=m:FindFirstChild("Base");if not base then return end
+   origins[m]=base.Position+Vector3.new(0,m:GetAttribute("Invertido")==true and BASE_ALT/2 or -BASE_ALT/2,0)
+  end
+  groupDrag[p]={origins=origins,group=group};return
+ end
+ if action=="groupMove" then
+  if not final and groupClock[p] and os.clock()-groupClock[p]<1/40 then return end
+  groupClock[p]=os.clock()
+  local state=groupDrag[p];local delta=posicaoOk(value)
+  if not state or state.group~=group or not delta or delta.Magnitude>100000 then return end
+  local destinations={};local ignore={};for _,m in ipairs(group) do ignore[m]=true end
+  for _,m in ipairs(group) do
+   if m:GetAttribute("Travado")==true or not state.origins[m] then return end
+   local target=state.origins[m]+delta;local base=m:FindFirstChild("Base")
+   local current=base.Position+Vector3.new(0,m:GetAttribute("Invertido")==true and BASE_ALT/2 or -BASE_ALT/2,0)
+   if not grid:segmento(m,current,target,ignore) then if final then groupDrag[p]=nil end;return end
+   destinations[m]=target
+  end
+  for _,m in ipairs(group) do local target=destinations[m];m.Base.CFrame=CFrame.new(target.X,target.Y+(m:GetAttribute("Invertido")==true and -BASE_ALT/2 or BASE_ALT/2),target.Z)*CFrame.Angles(0,0,math.pi/2);aplicar(m) end
+  mudou=true;if final then groupDrag[p]=nil;salvar(true) end
+ end
+end)
+Players.PlayerRemoving:Connect(function(p) groupDrag[p]=nil;groupClock[p]=nil end)
 -- Pedidos de colocacao: nunca cria a peca antes da decisao do Mestre.
 local pedidos={}
 local ordemPedidos=0
@@ -1081,7 +1210,7 @@ local function colocar(p,acao,a,b,c)
 		local pos = posicaoOk(b)
 		local pasta = pastaObjetos()
 		if not (pos and pasta) then return end
-		if not pasta:FindFirstChild(nome) then return end
+		if not pasta:FindFirstChild(nome) then pecaAviso:FireClient(p,{erro="Modelo preservado no save, mas asset ainda nao restaurado. Confira permissao; o sistema tentara novamente."});return end
   if not pasta:FindFirstChild(nome):IsA("BasePart") and not pasta:FindFirstChild(nome):FindFirstChildWhichIsA("BasePart",true) then return end
 		local original=pasta:FindFirstChild(nome)
   if original:GetAttribute("CatalogoOculto")==true then return end
@@ -1103,7 +1232,8 @@ end)
 local TransferContext=require(script.Parent:WaitForChild("TeleporteContexto"))
 local function aplicarChegada(p)
  local role=TransferContext.arrive(p)
- if role and refreshPending then refreshReturn() end
+ if refreshPending then refreshReturn() end
+ if not role then role=papeis[chave(p)];if role=="Mestre" or role=="Player" then p:SetAttribute("NexoraPapel",role) end end
  if role then papeis[chave(p)]=role;avisar(p) end
 end
 Players.PlayerAdded:Connect(function(p)
@@ -1205,7 +1335,7 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
   if not ehMestre(p) or a~=true then return end
   for pl in pairs(selecionados) do liberar(pl) end
   for _,m in ipairs(pecasFolder:GetChildren()) do if m:IsA("Model") then m:Destroy() end end
-  pedidos={};atualizarPedidos();mudou=true;salvar(true)
+  unresolvedPieces={};pedidos={};atualizarPedidos();mudou=true;salvar(true)
   for _,pl in ipairs(Players:GetPlayers()) do avisar(pl) end
   return
  end
@@ -1285,7 +1415,6 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
   end
 		if m:GetAttribute("Tipo")=="obj" then
    local old=tonumber(m:GetAttribute("W")) or w
-   h=(tonumber(m:GetAttribute("H")) or h)*(w/old)
    m:SetAttribute("D",(tonumber(m:GetAttribute("D")) or old)*(w/old))
   end
   m:SetAttribute("BaseAlt",BASE_ALT)
@@ -1476,7 +1605,7 @@ pecaControl.OnServerEvent:Connect(function(p, acao, a, b, c)
    if not (pista and pos) then return end
    if #pecasFolder:GetChildren()>=LIMITE_TOTAL then return end
    local pasta=pastaPistas();local original=pasta and pasta:FindFirstChild(pista.modelo)
-   if not original then return end
+   if not original then pecaAviso:FireClient(p,{erro="Pista preservada no save; fonte pendente de restauracao. Confira permissao do asset."});return end
    local ok,cf,size=pcall(function() if original:IsA("BasePart") then return original.CFrame,original.Size end return original:GetBoundingBox() end)
    local m=spawnSeguro(p,"obj",pista.modelo,pos,ok and size.X or PECA_W,ok and size.Y or PECA_H,ok and size.Z or nil)
    if not m then return end
@@ -1601,11 +1730,11 @@ cenasApi.OnInvoke=function(acao,dados)
  if acao=="snapshot" then return {ok=true,itens=serializarPecas()} end
  if acao=="carregar" then return carregarCena(dados) end
  if acao=="restaurar" then return carregarCena(dados,true) end
- if acao=="limpar" then if loadFailed then return false,"Restauracao incompleta." end;limparPecas();mudou=true;return salvar(true) end
+ if acao=="limpar" then if loadFailed then return false,"Restauracao incompleta." end;unresolvedPieces={};limparPecas();mudou=true;return salvar(true) end
  if acao=="commit" then mudou=true;return salvar(true) end
  if acao=="transferir" then transferCommitted=true;return true end
  if acao=="retomar" then transferCommitted=false;return true end
- if acao=="estado" then return {pronto=cenasProntas and not loadFailed,carregando=carregandoCena,total=#pecasFolder:GetChildren(),erro=lastLoadError,aviso=remotes:GetAttribute("NexoraSaveAviso")} end
+ if acao=="estado" then return {pronto=cenasProntas and not loadFailed,carregando=carregandoCena,total=#pecasFolder:GetChildren(),erro=lastLoadError,pendentes=#restorationWarnings,aviso=remotes:GetAttribute("NexoraSaveAviso")} end
  return false,"Acao interna desconhecida."
 end
 
@@ -1622,7 +1751,7 @@ end)
 
 refreshReturn=function()
  if not refreshPending then return end
- refreshPending=false;loaded=false;transferCommitted=false;sceneRevision=0
+ refreshPending=false;loaded=false;transferCommitted=false;sceneRevision=0;unresolvedPieces={};retainedSources={};restorationWarnings={}
  libraryLoaded={};libraryOwners={};librarySignatures={};libraryRetryAt={}
  remotes:SetAttribute("CenaCarregando",true)
  for p in pairs(selecionados) do liberar(p) end
@@ -1637,10 +1766,22 @@ refreshReturn=function()
 end
 carregar()
 cenasProntas=true
+task.spawn(function()
+ while true do
+  task.wait(45)
+  if loaded and not loadFailed and not transferCommitted and not carregandoCena and remotes:GetAttribute("MapTeleportando")~=true and #restorationWarnings>0 then retryPendingSources();mudou=true;salvar(true) end
+  if loadFailed and not carregandoCena and not transferCommitted then
+   -- No modifications permitted in read-failure state, safe to reload authoritative snapshot.
+   limparPecas();unresolvedPieces={};retainedSources={};restorationWarnings={}
+   carregar();cenasProntas=not loadFailed
+   for _,p in ipairs(Players:GetPlayers()) do avisar(p) end
+  end
+ end
+end)
 for _,p in ipairs(Players:GetPlayers()) do avisar(p) end
 pcall(Context.register)
 
-remotes:SetAttribute("NexoraTokenVersao","4.1.0")
+remotes:SetAttribute("NexoraTokenVersao","4.2.0")
 print("[OrdemP] TokenServer pronto (" .. #pecasFolder:GetChildren() .. " pecas no mapa)")
 if not temStore then
 	print("[OrdemP] TokenServer: ligue Enable Studio Access to API Services pra salvar")

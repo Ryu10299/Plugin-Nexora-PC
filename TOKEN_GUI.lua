@@ -1,4 +1,4 @@
--- Nexora V4.1.0 | Plugin PC V1.6 | TOKEN_GUI
+-- Nexora V4.2.0 | Plugin PC V1.7 | TOKEN_GUI
 --[[
 TIPO: LocalScript
 ONDE: StarterPlayer > StarterPlayerScripts
@@ -555,6 +555,7 @@ local function aplicarDados(d)
 	if d.pastas == nil then d.pastas = {} end
 	if d.mapa == nil then d.mapa = {} end
 	if d.objetos == nil then d.objetos = {} end
+ if d.restauracaoPendente and d.restauracaoPendente>0 then log(tostring(d.restauracaoPendente).." itens pendentes preservados; imports/cena disponiveis. Confira Output/permissoes.") end
 	btnTkn.Visible = (d.papel == "Mestre" or d.papel == "Player")
  btnCam.Visible=btnTkn.Visible
 	btnAcao.revelar.Visible = souMestre
@@ -703,6 +704,9 @@ atualizarGrade = function()
    local vp=criar("ViewportFrame",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1},card)
    local origem=workspace:FindFirstChild(item.pista and "Pistas" or "3DModelos")
    local original=origem and origem:FindFirstChild(item.modelo or item.ref)
+   if not original and dados.pendencias and dados.pendencias[item.modelo or item.ref] then
+    criar("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,Text="PENDENTE\nPreservado no save",TextWrapped=true,TextSize=10,TextColor3=COR.ciano},vp)
+   end
    if original then
     local clone=original:Clone()
     if item.pista then prepararFacesPista(clone) end
@@ -1062,7 +1066,7 @@ local function criarVisual(m)
   v.hit=criar("Part",{Name="HitModel_"..m.Name,Size=ok and size or Vector3.new(2,2,2),Anchored=true,CanCollide=false,CanTouch=false,CanQuery=true,Transparency=1},pastaVisual)
   donoDoVisual[v.hit]=m; table.insert(v.partes,v.hit)
 		v.nome = m.Name
-		if m:GetAttribute("Pista")~=true then v.bola = criarBolinha(m) end
+		-- Models/pistas sem bolinha acima; selecao usa contorno.
 		anexarLuz(v)
   prepararEntrada(m,v)
 		visuais[m] = v
@@ -1512,11 +1516,106 @@ RunService.RenderStepped:Connect(function()
  end
 end)
 
+-- Selecao retangular e movimento coletivo (PC); toque original preservado.
+local groupSelection={}
+local groupMarks={}
+local marquee=nil
+local collectiveDrag=nil
+local groupRect=criar("Frame",{Name="AreaSelecao",BackgroundColor3=COR.ciano,BackgroundTransparency=.85,BorderSizePixel=0,Visible=false,ZIndex=250},gui)
+criar("UIStroke",{Color=COR.ciano,Thickness=1,Transparency=0},groupRect)
+local function clearGroupClient(release)
+ for _,mark in pairs(groupMarks) do mark:Destroy() end
+ groupMarks={};groupSelection={};collectiveDrag=nil;_G.Nexora_SelecaoColetiva=0
+ if release then selecionarToken(nil) end
+end
+local function selectGroupClient(items)
+ local ok,accepted=pcall(function() return selecionarRemote:InvokeServer(items) end)
+ if not ok or not accepted then log("Selecao coletiva recusada: item ocupado/sem permissao.");return end
+ clearGroupClient(false);selecionada=nil
+ groupSelection=items;_G.Nexora_SelecaoColetiva=#items
+ groupSelection.acceptedAt=os.clock()
+ for _,m in ipairs(items) do
+  groupMarks[m]=criar("Highlight",{Name="SelecaoColetiva",Adornee=m,FillTransparency=1,OutlineColor=COR.ciano,OutlineTransparency=0,DepthMode=Enum.HighlightDepthMode.Occluded},pastaVisual)
+ end
+ log(tostring(#items).." pecas selecionadas. Arraste uma delas; P revela (Mestre).")
+end
+local function allInside(m,x1,y1,x2,y2)
+ local cam=workspace.CurrentCamera;local v=visuais[m]
+ if not cam or not v or not visivel(m) or not souDono(m,true) then return false end
+ local cf,size
+ if v.hit then cf,size=v.hit.CFrame,v.hit.Size else return false end
+ for _,x in ipairs({-1,1}) do for _,y in ipairs({-1,1}) do for _,z in ipairs({-1,1}) do
+  local point=cf:PointToWorldSpace(Vector3.new(size.X*x/2,size.Y*y/2,size.Z*z/2))
+  local projected=cam:WorldToViewportPoint(point)
+  if projected.Z<=0 or projected.X<x1 or projected.X>x2 or projected.Y<y1 or projected.Y>y2 then return false end
+ end end end
+ return true
+end
+local function beginCollective(x,y)
+ local center=Vector3.new(0,0,0)
+ for _,m in ipairs(groupSelection) do
+  if not m.Parent or m:GetAttribute("Travado")==true then log("Grupo contem item travado ou removido.");return end
+  center=center+peDaPeca(m)
+ end
+ center=center/#groupSelection
+ local cam=workspace.CurrentCamera;if not cam then return end
+ local depth=(center-cam.CFrame.Position).Magnitude
+ local initial=grid:plano(cam,x,y,center.Y,depth)
+ collectiveDrag={x=x,y=y,height=center.Y,depth=depth,initial=initial,delta=Vector3.new(0,0,0),last=0}
+ pecaControl:FireServer("groupBegin")
+end
+local function collectiveInput(input)
+ if marquee and input.UserInputType==Enum.UserInputType.MouseMovement then
+  marquee.x,marquee.y=input.Position.X,input.Position.Y
+  local x1,y1=math.min(marquee.x0,marquee.x),math.min(marquee.y0,marquee.y)
+  groupRect.Position=UDim2.fromOffset(x1,y1);groupRect.Size=UDim2.fromOffset(math.abs(marquee.x-marquee.x0),math.abs(marquee.y-marquee.y0));return
+ end
+ local a=collectiveDrag
+ if a and input.UserInputType==Enum.UserInputType.MouseMovement then
+  local cam=workspace.CurrentCamera;if not cam then return end
+  local target=grid:plano(cam,input.Position.X,input.Position.Y,a.height,a.depth)
+  local initial=grid:plano(cam,a.x,a.y,a.height,a.depth)
+  local shift=target-initial
+  a.delta=Vector3.new(shift.X,0,shift.Z)
+  if not UIS:IsKeyDown(Enum.KeyCode.LeftAlt) and not UIS:IsKeyDown(Enum.KeyCode.RightAlt) and a.delta.Magnitude>30 then a.delta=a.delta.Unit*30 end
+  if os.clock()-a.last>=1/30 then a.last=os.clock();pecaControl:FireServer("groupMove",a.delta) end
+ end
+end
+UIS.InputChanged:Connect(collectiveInput)
+UIS.InputEnded:Connect(function(input)
+ if input.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+ if marquee then
+  local a=marquee;marquee=nil;groupRect.Visible=false
+  local x1,y1,x2,y2=math.min(a.x0,a.x),math.min(a.y0,a.y),math.max(a.x0,a.x),math.max(a.y0,a.y)
+  if x2-x1<6 and y2-y1<6 then return end
+  local items={}
+  for _,m in ipairs(pecasFolder:GetChildren()) do if m:IsA("Model") and allInside(m,x1,y1,x2,y2) then items[#items+1]=m end end
+  if #items>0 then selectGroupClient(items) end
+ end
+ if collectiveDrag then local delta=collectiveDrag.delta;collectiveDrag=nil;pecaControl:FireServer("groupEnd",delta) end
+end)
+UIS.WindowFocusReleased:Connect(function()
+ marquee=nil;groupRect.Visible=false
+ if collectiveDrag then local delta=collectiveDrag.delta;collectiveDrag=nil;pecaControl:FireServer("groupEnd",delta) end
+end)
+RunService.RenderStepped:Connect(function()
+ for _,m in ipairs(groupSelection) do
+  if not m.Parent or (os.clock()-(groupSelection.acceptedAt or 0)>1 and m:GetAttribute("SelecionadorId")~=player.UserId) then clearGroupClient(true);break end
+  local mark=groupMarks[m];local v=visuais[m]
+  if mark and v then mark.Adornee=v.modelo or v.img or m end
+ end
+end)
 UIS.InputBegan:Connect(function(input, processado)
  if _G.Nexora_PistaAberta or _G.Nexora_UIBloqueada then return end
 	local tipo = input.UserInputType
  if tipo==Enum.UserInputType.Keyboard then
   if processado or guideOverlay or formulario or UIS:GetFocusedTextBox() then return end
+  if input.KeyCode==Enum.KeyCode.P and souMestre then
+   if #groupSelection>0 then pecaControl:FireServer("groupReveal")
+   elseif selecionada and selecionada.Parent then pecaControl:FireServer("reveal",selecionada,true) end
+   return
+  end
+  if input.KeyCode==Enum.KeyCode.Escape and #groupSelection>0 then clearGroupClient(true);return end
   local m=selecionada
   if m and m.Parent and souDono(m) then
    if input.KeyCode==Enum.KeyCode.One or input.KeyCode==Enum.KeyCode.KeypadOne then
@@ -1539,6 +1638,15 @@ UIS.InputBegan:Connect(function(input, processado)
 	if processado or guideOverlay or formulario or sobreInterface(x, y) then return end
 
 	local m, pontoPego = tokenNoPonto(x, y)
+ if tipo==Enum.UserInputType.MouseButton1 and modo==nil then
+  if #groupSelection>0 then
+   if m and table.find(groupSelection,m) then beginCollective(x,y);return end
+   clearGroupClient(true)
+  end
+  if not m and not selecionada then
+   marquee={x0=x,y0=y,x=x,y=y};groupRect.Position=UDim2.fromOffset(x,y);groupRect.Size=UDim2.fromOffset(0,0);groupRect.Visible=true;return
+  end
+ end
  if celularReal() and modo==nil then
   if not m then terminarArrasto(false);selecionarToken(nil);return end
   if m:GetAttribute("Pista")==true and not souMestre then
@@ -2268,6 +2376,7 @@ do
   local sc=criar("ScrollingFrame",{Position=UDim2.fromOffset(14,65),Size=UDim2.new(1,-28,1,-79),BackgroundTransparency=1,BorderSizePixel=0,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.fromOffset(0,0),ScrollBarThickness=4,ZIndex=112},box)
   criar("UIListLayout",{Padding=UDim.new(0,10),SortOrder=Enum.SortOrder.LayoutOrder},sc)
   local items={
+   {"Selecao por area","PC: arraste com o botao esquerdo num espaco vazio, sem selecao. Pecas totalmente dentro do retangulo entram no grupo; arraste uma delas. P revela todas para o Mestre; Esc libera. Tokens, modelos e pistas incluidos."},
    {"Selecionar e mover","PC: clique seleciona, arraste para mover. Celular: toque na peca e arraste o dedo no painel esquerdo. Soltar libera a selecao."},
    {"1 / 2 — Aparencia","Com um token selecionado, 1 escolhe a primeira aparencia e 2 escolhe a segunda. No celular, botoes no topo."},
    {"T — Inverter","Com token selecionado, inverte, leva o apoio/colisao ao teto e permite arrastar no teto. T novamente retorna ao piso."},

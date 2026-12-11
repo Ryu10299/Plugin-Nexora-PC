@@ -1,4 +1,4 @@
--- Nexora V4.1.0 | Plugin PC V1.6 | CAM_SERVIDOR
+-- Nexora V4.2.0 | Plugin PC V1.7 | CAM_SERVIDOR
 -- Permissoes e personagem no servidor; somente o Mestre lider envia o enquadramento.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")

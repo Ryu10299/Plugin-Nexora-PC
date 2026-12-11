@@ -1,4 +1,4 @@
--- Nexora V4.1.0 | Plugin PC V1.6 | MAP_SERVIDOR
+-- Nexora V4.2.0 | Plugin PC V1.7 | MAP_SERVIDOR
 -- Map lista places e usa as APIs internas para salvar antes de teleportar o grupo.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
@@ -40,7 +40,8 @@ local function fallback(op)
  if #left(op)~=op.total then return end
  op.fallback=true
  local ok,why=pcall(function()
-  local code=TS:ReserveServerAsync(op.destination.id)
+  local code,privateId=TS:ReserveServerAsync(op.destination.id)
+  if Context.bindReserved and type(privateId)=="string" and privateId~="" then Context.bindReserved(privateId,code) end
   local options=Instance.new("TeleportOptions");options.ReservedServerAccessCode=code
   local group=left(op)
   local ticket=Context.create(op.destination.id,group,code)
@@ -122,7 +123,11 @@ ctl.OnServerInvoke=function(p,action,id)
    code=route.code;options.ReservedServerAccessCode=code
   elseif route and route.job and route.job~="" then
    options.ServerInstanceId=route.job;op.originalJob=route.job
-  else code=TS:ReserveServerAsync(id);options.ReservedServerAccessCode=code end
+  else
+   local privateId;code,privateId=TS:ReserveServerAsync(id)
+   if Context.bindReserved and type(privateId)=="string" and privateId~="" then Context.bindReserved(privateId,code) end
+   options.ReservedServerAccessCode=code
+  end
   op.total=#group
   stage="confirmar ticket"
   op.options=options;op.ticket=Context.create(id,group,code)

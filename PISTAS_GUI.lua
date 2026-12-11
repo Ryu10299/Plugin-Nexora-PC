@@ -1,4 +1,4 @@
--- Nexora V4.1.0 | Plugin PC V1.6 | PISTAS_GUI
+-- Nexora V4.2.0 | Plugin PC V1.7 | PISTAS_GUI
 -- O examinador usa uma copia LOCAL em WorldModel. Nenhuma rotacao e enviada ao servidor.
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")

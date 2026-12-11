@@ -1,4 +1,4 @@
--- Nexora V4.1.0 | Plugin PC V1.6 | TELEPORTE_CONTEXTO
+-- Nexora V4.2.0 | Plugin PC V1.7 | TELEPORTE_CONTEXTO
 -- O primeiro jogador somente fornece o ticket de chegada; nunca define o save.
 local Http=game:GetService("HttpService")
 local Memory=game:GetService("MemoryStoreService")
@@ -16,6 +16,8 @@ local identityKind=nil
 local cache={}
 local durableRoutes=nil
 pcall(function() durableRoutes=game:GetService("DataStoreService"):GetDataStore("Nexora_PermanentRoutes_v160") end)
+local campaignBindings=nil
+pcall(function() campaignBindings=game:GetService("DataStoreService"):GetDataStore("Nexora_ReservedCampaignBindings_v170") end)
 local function shortKey(value)
  local a,b=2166136261,5381
  for i=1,#value do local n=value:byte(i);a=(a*65599+n)%4294967296;b=(b*33+n)%4294967296 end
@@ -57,7 +59,15 @@ function C.init()
  initializing=true
  local ok,err=pcall(function()
   local first=Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
-  local record,role=recordFor(first)
+  local valid,record,role=pcall(recordFor,first)
+  if not valid then
+   local private=game.PrivateServerId or ""
+   if private=="" or (game.PrivateServerOwnerId or 0)>0 or not campaignBindings then error(record) end
+   local read,binding=retry(function() return campaignBindings:GetAsync("b_"..shortKey(private)) end)
+   if not read or type(binding)~="table" or binding.private~=private or not validId(binding.session) then error(record) end
+   -- Expired transfer can use server-side campaign binding, never client-supplied roles.
+   record=nil;role=nil
+  end
   local private=game.PrivateServerId or ""
   local owner=game.PrivateServerOwnerId or 0
   if record then
@@ -68,7 +78,11 @@ function C.init()
   elseif private~="" and owner>0 then
    session="vip_"..private;permanent=true;identityKind="VIP"
   elseif private~="" then
-   session="reserved_"..private;permanent=true;identityKind="Reservado"
+   if not campaignBindings then error("Identidade reservada indisponivel; nao criar save vazio.") end
+   local read,binding=retry(function() return campaignBindings:GetAsync("b_"..shortKey(private)) end)
+   if not read then error("Falha ao recuperar campanha reservada; nao criar outro save: "..tostring(binding)) end
+   if binding and (binding.private~=private or not validId(binding.session)) then error("Vinculo de campanha invalido") end
+   session=binding and binding.session or ("reserved_"..private);permanent=true;identityKind=binding and binding.kind or "Reservado";currentCode=binding and binding.code
   else
    local id=configured("NexoraCampaignId")
    if id then session="campaign_"..id;permanent=true;identityKind="Campanha"
@@ -78,6 +92,14 @@ function C.init()
     session="temp_"..job;permanent=false;identityKind="Temporaria"
     warn("[Nexora] Servidor publico sem NexoraCampaignId: sessao temporaria. Servidores privados usam ID permanente automaticamente.")
    end
+  end
+  if record and private~="" and owner==0 then
+   if not campaignBindings then error("Vinculo permanente da campanha indisponivel.") end
+   local saved,why=retry(function() return campaignBindings:UpdateAsync("b_"..shortKey(private),function(old)
+    if old and (old.private~=private or old.session~=session) then error("Servidor reservado vinculado a outra campanha") end
+    return {private=private,session=session,kind=identityKind,code=currentCode,updated=os.time()}
+   end) end)
+   if not saved then error("Campanha nao vinculada; nao prosseguir com identidade temporaria: "..tostring(why)) end
   end
   if not validId(session) or #("s_"..session)>50 then error("Identidade de save invalida.") end
  end)
@@ -128,6 +150,17 @@ function C.register()
  if game.JobId=="" then return true end
  return C.remember(game.PlaceId,{job=game.JobId,code=currentCode,place=game.PlaceId,updated=os.time(),kind=C.kind()})
 end
+function C.bindReserved(privateId,code)
+ C.init()
+ if type(privateId)~="string" or #privateId==0 then error("Reserva sem identificador privado permanente") end
+ if not campaignBindings then error("Vinculo permanente indisponivel; nao enviar grupo") end
+ local ok,why=retry(function() return campaignBindings:UpdateAsync("b_"..shortKey(privateId),function(old)
+  if old and (old.private~=privateId or old.session~=session) then error("Reserva pertence a outra campanha") end
+  return {private=privateId,session=session,kind=identityKind,code=code,updated=os.time()}
+ end) end)
+ if not ok then error("Reserva nao vinculada a campanha: "..tostring(why)) end
+ return true
+end
 function C.create(destination,players,code)
  local roles={};local master=false
  for _,p in ipairs(players) do
@@ -147,7 +180,10 @@ function C.arrive(player)
  C.init()
  local c=cache[player]
  local record,role
- if c then record,role=c.record,c.role else record,role=recordFor(player) end
+ if c then record,role=c.record,c.role else
+  local ok,r,v=pcall(recordFor,player)
+  if ok then record,role=r,v else warn("[Nexora] Sem papel de ticket; usar apenas papel salvo da campanha.") end
+ end
  if not record then return nil end
  if record.session~=session then warn("[Nexora] Grupo de outra campanha recusado.");return nil end
  player:SetAttribute("NexoraPapel",role)

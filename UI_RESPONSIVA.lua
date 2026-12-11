@@ -1,4 +1,4 @@
--- Nexora V4.1.0 | Plugin PC V1.6 | UI_RESPONSIVA
+-- Nexora V4.2.0 | Plugin PC V1.7 | UI_RESPONSIVA
 -- Estilo quadrado de cantos arredondados; controles externos nunca cobrem boards.
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")

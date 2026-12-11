@@ -1,9 +1,9 @@
 {
   "product": "Nexora Tabletop",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "channel": "stable",
   "minimum_installer_version": "1.1.0",
-  "release_notes": "Plugin PC V1.6 (instalador 1.6.0): correcao das chaves auxiliares acima de 50 caracteres; save principal independente de backup/biblioteca auxiliar; parser de IDs e adesivos; fallback de geometria autorizada; Map com diagnostico por etapa, checagem Studio e retomada apos falha parcial. 20 scripts e controles preservados; dados/chaves principais 4.0.5/4.0.6 mantidos. Validacao real Roblox pendente.",
+  "release_notes": "Plugin PC V1.7: vinculo persistente de campanha em servidor reservado; restauracao parcial preserva fontes/pecas indisponiveis sem bloquear todos os imports; selecao retangular PC, movimento coletivo com validacao de servidor e P revela selecionados; modelos sem bolinha superior. Todas as places precisam ser publicadas juntas. Testes reais Roblox pendentes.",
   "files": [
     {
       "name": "CAM_GUI",
