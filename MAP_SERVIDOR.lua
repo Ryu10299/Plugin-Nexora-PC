@@ -1,10 +1,11 @@
--- Nexora V4.0.6 | Script MapServer em ServerScriptService
+-- Nexora V4.1.0 | Plugin PC V1.6 | MAP_SERVIDOR
 -- Map lista places e usa as APIs internas para salvar antes de teleportar o grupo.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local TS=game:GetService("TeleportService")
 local Places=require(script.Parent:WaitForChild("PlacesRegras"))
 local Context=require(script.Parent:WaitForChild("TeleporteContexto"))
+local Run=game:GetService("RunService")
 local function ensure(parent,name,class)
  local o=parent:FindFirstChild(name)
  if o and not o:IsA(class) then error("Objeto incompativel: "..name) end
@@ -29,7 +30,7 @@ local function finish(op,text)
  if active~=op then return end
  active=nil;rem:SetAttribute("MapTeleportando",false)
  local api=SS:FindFirstChild("NexoraCenas")
- if api and (not op.total or #left(op)==op.total) then pcall(function() api:Invoke("retomar") end) end
+ if api then pcall(function() api:Invoke("retomar") end) end
  info(op,text or "Transferencia encerrada.","fim")
  -- Ticket permanece por TTL para usuarios ja a caminho; remover aqui quebraria chegadas.
 end
@@ -79,9 +80,11 @@ ctl.OnServerInvoke=function(p,action,id)
  if action~="teleportar" or type(id)~="number" or id~=id or id%1~=0 or id<=0 then return {erro="Destino invalido."} end
  if active then return {erro="Um teleporte de grupo ja esta em andamento."} end
  if id==game.PlaceId then return {erro="Esta e a place atual. Escolha outra."} end
+ if Run:IsStudio() then return {erro="Teleporte nao funciona em Play/Run do Studio. Publique todas as places e teste pelo aplicativo Roblox."} end
  local confirmedGroup=Players:GetPlayers()
  local op={members={},attempts={},retrying={},failed={}}
  active=op;rem:SetAttribute("MapTeleportando",true)
+ local stage="validar destino"
  local ok,result=pcall(function()
   local destination=Places.find(id)
   if not destination then error("Esta place nao pertence ao Universe atual ou foi removida.") end
@@ -93,11 +96,14 @@ ctl.OnServerInvoke=function(p,action,id)
   for _,member in ipairs(group) do op.members[member]=true;op.attempts[member]=1 end
   local api=SS:WaitForChild("NexoraCenas",15)
   local flush=SS:WaitForChild("NexoraFichaFlush",15)
-  if not api or not flush then error("Atualize TokenServer e FichaServer antes de teleportar.") end
+  if not api or not flush or not api:IsA("BindableFunction") or not flush:IsA("BindableFunction") then error("Instale TokenServer e FichaServer V1.6 sem copias duplicadas.") end
+  stage="ler estado da cena"
   local state=api:Invoke("estado")
-  if not state.pronto then error("Cena nao esta pronta; dados anteriores preservados.") end
+  if type(state)~="table" or not state.pronto then error((type(state)=="table" and state.erro) or "Cena ainda nao esta pronta; veja TokenServer no Output.") end
+  stage="salvar fichas"
   local saved,why=flush:Invoke()
   if not saved then error(why or "Fichas nao salvas.") end
+  stage="salvar cena"
   saved,why=api:Invoke("commit")
   if not saved then error(why or "Cena nao salva.") end
   -- Revalida o grupo apos as gravacoes; ninguem novo fica para tras silenciosamente.
@@ -105,8 +111,11 @@ ctl.OnServerInvoke=function(p,action,id)
   if #now~=#group then error("Grupo mudou durante o salvamento. Tente novamente.") end
   for _,member in ipairs(group) do if not alive(member) then error("Grupo mudou durante o salvamento.") end end
   if active~=op or not master(p) then error("Operacao cancelada ou permissao alterada.") end
-  Context.register()
-  local route=Context.route(id)
+  stage="preparar rota privada"
+  local registered,registerWhy=pcall(Context.register)
+  if not registered then warn("[Nexora] Registro auxiliar de rota falhou: "..tostring(registerWhy)) end
+  local readRoute,route=pcall(function() return Context.route(id) end)
+  if not readRoute then route=nil end
   local options=Instance.new("TeleportOptions")
   local code=nil
   if route and route.code then
@@ -115,8 +124,10 @@ ctl.OnServerInvoke=function(p,action,id)
    options.ServerInstanceId=route.job;op.originalJob=route.job
   else code=TS:ReserveServerAsync(id);options.ReservedServerAccessCode=code end
   op.total=#group
+  stage="confirmar ticket"
   op.options=options;op.ticket=Context.create(id,group,code)
   options:SetTeleportData({nexoraMap=403,ticket=op.ticket})
+  stage="enviar grupo"
   api:Invoke("transferir")
   info(op,"O Mestre escolheu "..destination.nome..". Teleportando todos os jogadores...","inicio")
   local sent,why=pcall(function() TS:TeleportAsync(id,group,options) end)
@@ -135,8 +146,8 @@ ctl.OnServerInvoke=function(p,action,id)
  end)
  if not ok then
   if op.ticket then Context.remove(op.ticket) end
-  finish(op,"Teleporte cancelado: "..tostring(result))
-  return {erro=tostring(result)}
+  finish(op,"Teleporte cancelado ["..stage.."]: "..tostring(result))
+  return {erro="["..stage.."] "..tostring(result)}
  end
  return result
 end
@@ -157,4 +168,4 @@ Players.PlayerRemoving:Connect(function(p)
  if op then op.members[p]=nil;task.delay(.5,function() if active==op and #left(op)==0 then finish(op,"Grupo saiu desta place.") end end) end
 end)
 script.Destroying:Connect(function() if active then finish(active,"Map encerrado.") end end)
-print("[Nexora] Map V4.0.3: biblioteca/cena confirmadas antes da viagem e retorno por rota da sessao.")
+print("[Nexora] Map V4.1.0: fichas/cena confirmadas antes da viagem e retorno por rota da sessao.")

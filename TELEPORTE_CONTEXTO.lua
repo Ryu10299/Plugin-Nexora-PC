@@ -1,4 +1,4 @@
--- Nexora V4.0.5 | Identidade permanente de servidor privado/campanha.
+-- Nexora V4.1.0 | Plugin PC V1.6 | TELEPORTE_CONTEXTO
 -- O primeiro jogador somente fornece o ticket de chegada; nunca define o save.
 local Http=game:GetService("HttpService")
 local Memory=game:GetService("MemoryStoreService")
@@ -14,6 +14,18 @@ local transfer=false
 local permanent=false
 local identityKind=nil
 local cache={}
+local durableRoutes=nil
+pcall(function() durableRoutes=game:GetService("DataStoreService"):GetDataStore("Nexora_PermanentRoutes_v160") end)
+local function shortKey(value)
+ local a,b=2166136261,5381
+ for i=1,#value do local n=value:byte(i);a=(a*65599+n)%4294967296;b=(b*33+n)%4294967296 end
+ return string.format("%08x%08x",a,b)
+end
+local function retry(call)
+ local ok,value
+ for attempt=1,3 do ok,value=pcall(call);if ok then return true,value end;task.wait(attempt) end
+ return false,value
+end
 local function validId(value)
  return type(value)=="string" and #value>0 and #value<=48 and value:match("^[%w_%-]+$")~=nil
 end
@@ -29,7 +41,7 @@ local function recordFor(player)
  local data=join.TeleportData
  if type(data)~="table" or (data.nexoraMap~=401 and data.nexoraMap~=403) then return nil end
  if type(data.ticket)~="string" or #data.ticket==0 or #data.ticket>80 then error("Ticket de viagem invalido; nao sera criado outro save.") end
- local read,record=pcall(function() return map:GetAsync(data.ticket) end)
+ local read,record=retry(function() return map:GetAsync(data.ticket) end)
  if not read then error("Ticket indisponivel; nao sera criado outro save: "..tostring(record)) end
  if type(record)~="table" or record.universe~=game.GameId or record.destination~=game.PlaceId then error("Ticket de viagem ausente/invalido.") end
  if join.SourceGameId~=game.GameId or join.SourcePlaceId~=record.source then error("Origem do ticket invalida.") end
@@ -70,14 +82,17 @@ function C.init()
   if not validId(session) or #("s_"..session)>50 then error("Identidade de save invalida.") end
  end)
  initializing=false
- if not ok then error(err) end
+ if not ok then session=nil;transfer=false;permanent=false;identityKind=nil;currentCode=nil;error(err) end
  return session
 end
 function C.isTransfer() C.init();return transfer end
 function C.isPermanent() C.init();return permanent end
 function C.kind() C.init();return identityKind end
 function C.storageKey() return "s_"..C.init() end
-function C.key() return "s_"..C.init().."_p_"..tostring(game.PlaceId) end
+-- PrivateServer GUID + place used to exceed Roblox's 50-character key limit.
+-- Keep the original campaign key; shorten ONLY auxiliary keys (no scene reset).
+function C.key() return "c_"..shortKey(C.init()).."_p_"..tostring(game.PlaceId) end
+function C.oldKey() return "s_"..C.init().."_p_"..tostring(game.PlaceId) end
 function C.legacyKey()
  C.init()
  local explicit=configured("NexoraLegacySessionId")
@@ -87,14 +102,31 @@ function C.legacyKey()
 end
 function C.allowGlobalLegacy() return SS:GetAttribute("NexoraImportLegacy")==true end
 function C.route(id)
- local ok,r=pcall(function() return routes:GetAsync(C.init().."_"..tostring(id)) end)
- if not ok then error("Rotas indisponiveis: "..tostring(r)) end
- return type(r)=="table" and r or nil
+ local memoryKey=C.init().."_"..tostring(id)
+ local ok,r=pcall(function() return routes:GetAsync(memoryKey) end)
+ if ok and type(r)=="table" and r.place==id then return r end
+ if durableRoutes then
+  local read,saved=pcall(function() return durableRoutes:GetAsync("r_"..shortKey(memoryKey)) end)
+  if read and type(saved)=="table" and saved.session==C.init() and saved.place==id and type(saved.code)=="string" then return saved end
+ end
+ -- A missing route is NOT a missing scene. Reserve a destination with the same ticket.
+ if not ok then warn("[Nexora] Cache de rotas indisponivel; usando reserva segura da mesma campanha.") end
+ return nil
 end
-function C.remember(id,r) routes:SetAsync(C.init().."_"..tostring(id),r,86400) end
+function C.remember(id,r)
+ local memoryKey=C.init().."_"..tostring(id)
+ local ok,why=pcall(function() routes:SetAsync(memoryKey,r,86400) end)
+ if not ok then warn("[Nexora] Rota temporaria nao registrada: "..tostring(why)) end
+ if durableRoutes and type(r.code)=="string" and r.code~="" then
+  pcall(function() durableRoutes:UpdateAsync("r_"..shortKey(memoryKey),function()
+   return {session=C.init(),place=id,code=r.code,kind=r.kind,updated=os.time()}
+  end) end)
+ end
+ return ok
+end
 function C.register()
- if game.JobId=="" then return end
- C.remember(game.PlaceId,{job=game.JobId,code=currentCode,place=game.PlaceId,updated=os.time(),kind=C.kind()})
+ if game.JobId=="" then return true end
+ return C.remember(game.PlaceId,{job=game.JobId,code=currentCode,place=game.PlaceId,updated=os.time(),kind=C.kind()})
 end
 function C.create(destination,players,code)
  local roles={};local master=false
@@ -105,7 +137,9 @@ function C.create(destination,players,code)
  end
  if not master then error("O grupo precisa de um Mestre.") end
  local ticket=Http:GenerateGUID(false)
- map:SetAsync(ticket,{universe=game.GameId,source=game.PlaceId,destination=destination,roles=roles,session=C.init(),permanent=permanent,kind=identityKind,code=code,created=os.time()},600)
+ local record={universe=game.GameId,source=game.PlaceId,destination=destination,roles=roles,session=C.init(),permanent=permanent,kind=identityKind,code=code,created=os.time()}
+ local written,why=retry(function() map:SetAsync(ticket,record,600) end)
+ if not written then error("Nao foi possivel confirmar o ticket; grupo permanece na origem: "..tostring(why)) end
  return ticket
 end
 function C.remove(ticket) pcall(function() map:RemoveAsync(ticket) end) end

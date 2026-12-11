@@ -1,4 +1,4 @@
--- Nexora V4.0.4 - pacote completo
+-- Nexora V4.1.0 | Plugin PC V1.6 | TOKEN_GUI
 --[[
 TIPO: LocalScript
 ONDE: StarterPlayer > StarterPlayerScripts
@@ -534,14 +534,12 @@ local miniFiltro = "Tokens"
 local miniAba, miniAbas, miniGrade
 
 local function limparId(t)
-	local s = tostring(t or "")
-	local melhor = nil
-	for num in string.gmatch(s, "%d+") do
-		if #num >= 1 and #num <= 20 then
-			if not melhor or #num > #melhor then melhor = num end
-		end
-	end
-	return melhor
+ local text=tostring(t or ""):match("^%s*(.-)%s*$")
+ local id=text:match("^rbxassetid://(%d+)") or text:match("[?&]id=(%d+)")
+  or text:match("/store/asset/(%d+)") or text:match("/library/(%d+)")
+  or text:match("/catalog/(%d+)") or text:match("^%d+$")
+ if not id then for block in text:gmatch("%d+") do if not id or #block>#id then id=block end end end
+ return id and #id<=20 and id:match("[1-9]") and id or nil
 end
 
 local function aplicarDados(d)
@@ -1736,7 +1734,7 @@ local function abrirCadastro()
  criar("TextLabel",{Size=UDim2.new(1,-60,0,36),Position=UDim2.fromOffset(16,0),Text="Adicionar token",TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,TextColor3=COR.ciano,Font=Enum.Font.GothamBold,TextSize=17,ZIndex=102},box)
  local x=criar("TextButton",{Position=UDim2.new(1,-36,0,7),Size=UDim2.fromOffset(28,28),Text="X",BackgroundColor3=COR.card,TextColor3=COR.branco,ZIndex=102},box)
  x.Activated:Connect(fecharCadastro)
- local sc=criar("ScrollingFrame",{Position=UDim2.fromOffset(12,42),Size=UDim2.new(1,-24,1,-108),CanvasSize=UDim2.fromOffset(0,270),ScrollBarThickness=3,BackgroundTransparency=1,BorderSizePixel=0,ZIndex=102},box)
+ local sc=criar("ScrollingFrame",{Position=UDim2.fromOffset(12,42),Size=UDim2.new(1,-24,1,-108),CanvasSize=UDim2.fromOffset(0,300),ScrollBarThickness=3,BackgroundTransparency=1,BorderSizePixel=0,ZIndex=102},box)
  for i,item in ipairs({{"nome","Nome :","Nome do token"},{"frente1","Frente 1","Colar ID da imagem"},{"costas1","Costas 1","Colar ID da imagem"},{"frente2","Frente 2","Colar ID da imagem (opcional)"},{"costas2","Costas 2","Colar ID da imagem (opcional)"}}) do
   local y=(i-1)*54
   criar("TextLabel",{Position=UDim2.fromOffset(0,y),Size=UDim2.new(1,0,0,18),Text=item[2],TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,TextColor3=COR.branco,TextSize=12,Font=Enum.Font.GothamMedium,ZIndex=103},sc)
@@ -1749,10 +1747,11 @@ local function abrirCadastro()
   if cadastroPendente then return end
   local t={};for k,v in pairs(camposCadastro) do t[k]=v.Text:match("^%s*(.-)%s*$") end
   if t.nome=="" then avisoCadastro.Text="Informe o nome.";return end
-  if not limparId(t.frente1) or not limparId(t.costas1) then avisoCadastro.Text="Informe IDs validos em Frente 1 e Costas 1.";return end
+  if t.costas1=="" then t.costas1=t.frente1 end
+  if not limparId(t.frente1) or not limparId(t.costas1) then avisoCadastro.Text="Informe imagem/adesivo em Frente 1. Costas pode usar a mesma imagem.";return end
   if (t.frente2~="" or t.costas2~="") and (not limparId(t.frente2) or not limparId(t.costas2)) then avisoCadastro.Text="Preencha as duas faces da aparencia 2, ou deixe ambas vazias.";return end
   cadastroPendente=true;avisoCadastro.Text="Adicionando...";pecaControl:FireServer("addToken",t)
-  task.delay(8,function() if formulario and cadastroPendente then cadastroPendente=false;avisoCadastro.Text="Sem confirmacao. Tente novamente." end end)
+  task.delay(30,function() if formulario and cadastroPendente then avisoCadastro.Text="Servidor ainda processando. Aguarde para nao duplicar o cadastro." end end)
  end)
 end
 -- Adicionar: escolha entre Tokens e Modelos.
@@ -1788,7 +1787,7 @@ do
    if id and (frente or tras) then avisoCadastro.Text="Use imagens OU modelo.";return end
    cadastroPendente=true;avisoCadastro.Text=id and "Importando modelo..." or "Criando pista..."
    pecaControl:FireServer(pista and "addPista" or "addModel",{nome=nome,id=id,frente=frente,tras=tras})
-   task.delay(10,function() if formulario and cadastroPendente then cadastroPendente=false;avisoCadastro.Text="Sem confirmacao. Tente novamente." end end)
+   task.delay(30,function() if formulario and cadastroPendente then avisoCadastro.Text="Importacao ainda processando. Aguarde a resposta do servidor." end end)
   end)
  end
 
@@ -2229,6 +2228,8 @@ end)
 pecaAviso.OnClientEvent:Connect(function(d)
  if type(d)=="table" and d.redimRecusado and alcaArrasto and alcaArrasto.m==d.redimRecusado then alcaArrasto=nil end
 	if type(d)=="table" then
+  if d.avisoPersistencia then log(d.avisoPersistencia) end
+  if d.erro and avisoCadastro then cadastroPendente=false;avisoCadastro.Text=d.erro end
   if d.savePendente and avisoCadastro then
    cadastroPendente=false;avisoCadastro.Text=d.erro or "Gravacao pendente. Tente salvar novamente antes de sair."
    btnCriar.Text="Salvar pendente"

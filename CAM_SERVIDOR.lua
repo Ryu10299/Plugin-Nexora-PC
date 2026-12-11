@@ -1,4 +1,4 @@
--- Nexora V4.0 | Script: CamServer em ServerScriptService
+-- Nexora V4.1.0 | Plugin PC V1.6 | CAM_SERVIDOR
 -- Permissoes e personagem no servidor; somente o Mestre lider envia o enquadramento.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")

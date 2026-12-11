@@ -1,4 +1,4 @@
--- Nexora V4.0.4 | LocalScript: CamGui em StarterPlayer > StarterPlayerScripts
+-- Nexora V4.1.0 | Plugin PC V1.6 | CAM_GUI
 -- Barra rapida pequena ao lado de Guide; board CAM com Balancar e Zoom.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")

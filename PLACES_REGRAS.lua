@@ -1,4 +1,4 @@
--- Nexora V4.0.1 | ModuleScript PlacesRegras em ServerScriptService
+-- Nexora V4.1.0 | Plugin PC V1.6 | PLACES_REGRAS
 -- Catalogo do Universe atual, exclusivamente por API nativa; nenhuma lista manual.
 local Asset=game:GetService("AssetService")
 local R={};local cached=nil;local expires=0;local reading=false

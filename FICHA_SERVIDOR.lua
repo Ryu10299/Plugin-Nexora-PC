@@ -1,4 +1,4 @@
--- Nexora V4.0.5 - pacote completo
+-- Nexora V4.1.0 | Plugin PC V1.6 | FICHA_SERVIDOR
 --[[
 TIPO: Script
 ONDE: ServerScriptService
@@ -979,6 +979,8 @@ end
 local flush=game:GetService("ServerStorage"):FindFirstChild("NexoraFichaFlush")
 if not flush then flush=Instance.new("BindableFunction");flush.Name="NexoraFichaFlush";flush.Parent=game:GetService("ServerStorage") end
 flush.OnInvoke=function()
+ if not store then return false,"DataStore das fichas indisponivel; publique e confira permissoes normais de API." end
+ if turnosCarregando or erroLeituraTurnos then return false,"Combates com leitura incompleta; aguarde ou confira o Output." end
  for p in pairs(fichas) do
   if carregandoFichas[p] or erroLeituraFichas[p] then return false,"Ficha com leitura incompleta." end
  end

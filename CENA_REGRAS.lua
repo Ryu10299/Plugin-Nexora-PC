@@ -1,4 +1,4 @@
--- Nexora V4.0.4 | ModuleScript em ServerScriptService: CenaRegras
+-- Nexora V4.1.0 | Plugin PC V1.6 | CENA_REGRAS
 -- Serializacao de objetos cenicos, sem scripts. Referencias internas preservadas.
 local R={}
 local COMMON={"Archivable"}

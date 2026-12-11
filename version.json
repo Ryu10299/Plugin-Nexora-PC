@@ -1,9 +1,9 @@
 {
   "product": "Nexora Tabletop",
-  "version": "4.0.6",
+  "version": "4.1.0",
   "channel": "stable",
   "minimum_installer_version": "1.1.0",
-  "release_notes": "Plugin PC V1.5: arrastar tokens/modelos/pistas para pastas; biblioteca pessoal persistente do Mestre, importacao com gravacao confirmada; merge aditivo com exclusoes explicitas; cenas com revisao otimista para bloquear sobrescrita concorrente; teleporte bloqueado se biblioteca/cena nao salvas. 20 scripts e controles preservados. Testes Roblox reais pendentes. Backup independente de scene e biblioteca com copia atual/anterior quando couber; recuperacao de registro ausente; imports interrompidos por teleporte nao sao confirmados.",
+  "release_notes": "Plugin PC V1.6 (instalador 1.6.0): correcao das chaves auxiliares acima de 50 caracteres; save principal independente de backup/biblioteca auxiliar; parser de IDs e adesivos; fallback de geometria autorizada; Map com diagnostico por etapa, checagem Studio e retomada apos falha parcial. 20 scripts e controles preservados; dados/chaves principais 4.0.5/4.0.6 mantidos. Validacao real Roblox pendente.",
   "files": [
     {
       "name": "CAM_GUI",

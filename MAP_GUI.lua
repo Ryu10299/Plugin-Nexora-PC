@@ -1,4 +1,4 @@
--- Nexora V4.0.4 | LocalScript MapGui em StarterPlayerScripts
+-- Nexora V4.1.0 | Plugin PC V1.6 | MAP_GUI
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")

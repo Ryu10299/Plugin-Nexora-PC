@@ -1,4 +1,4 @@
--- Nexora V4.0: ponte de compatibilidade (opcional).
+-- Nexora V4.1.0 | Plugin PC V1.6 | TURNO_REGRAS
 -- TIPO: ModuleScript | ONDE: ReplicatedStorage | NOME: TurnoRegras
 local R=require(script.Parent:WaitForChild("FichaRegras"))
 return {novo=R.turnoNovo,achar=R.turnoAchar,entrar=R.turnoEntrar,avancar=R.turnoAvancar,
