@@ -1,4 +1,4 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | MAP_GUI
+-- Nexora V4.3.0 | Plugin PC V1.8 | MAP_GUI
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local UIS=game:GetService("UserInputService")

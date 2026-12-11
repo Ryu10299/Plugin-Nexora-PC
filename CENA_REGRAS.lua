@@ -1,4 +1,4 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | CENA_REGRAS
+-- Nexora V4.3.0 | Plugin PC V1.8 | CENA_REGRAS
 -- Serializacao de objetos cenicos, sem scripts. Referencias internas preservadas.
 local R={}
 local COMMON={"Archivable"}

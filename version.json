@@ -1,9 +1,9 @@
 {
   "product": "Nexora Tabletop",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "channel": "stable",
   "minimum_installer_version": "1.1.0",
-  "release_notes": "Plugin PC V1.7: vinculo persistente de campanha em servidor reservado; restauracao parcial preserva fontes/pecas indisponiveis sem bloquear todos os imports; selecao retangular PC, movimento coletivo com validacao de servidor e P revela selecionados; modelos sem bolinha superior. Todas as places precisam ser publicadas juntas. Testes reais Roblox pendentes.",
+  "release_notes": "Plugin PC V1.8: Ctrl+esquerdo seleciona area; acoes coletivas 1/2/F/T/Z por token, P alterna visibilidade; tokens deitam com Z; modelos/pistas sem luz; interface mais fina e adaptada a tablet; limites por place 500 tokens, 350 modelos e 400 pistas. Persistencia V1.7 preservada. Publicar todas as places juntas. Validacao real Roblox pendente.",
   "files": [
     {
       "name": "CAM_GUI",

@@ -1,4 +1,4 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | INIMIGO_GUI
+-- Nexora V4.3.0 | Plugin PC V1.8 | INIMIGO_GUI
 -- TIPO: LocalScript | ONDE: StarterPlayer > StarterPlayerScripts | NOME: InimigoGui
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")

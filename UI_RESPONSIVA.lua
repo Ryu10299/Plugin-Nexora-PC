@@ -1,6 +1,7 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | UI_RESPONSIVA
+-- Nexora V4.3.0 | Plugin PC V1.8 | UI_RESPONSIVA
 -- Estilo quadrado de cantos arredondados; controles externos nunca cobrem boards.
 local Players=game:GetService("Players")
+local UIS=game:GetService("UserInputService")
 local Run=game:GetService("RunService")
 local pg=Players.LocalPlayer:WaitForChild("PlayerGui")
 local boards={Menu=true,Board=true,BoardIni=true,BoardMap=true,BoardCam=true,BoardClima=true,Painel=true,
@@ -18,46 +19,41 @@ local function nosso(o)
  return g and (g.Name:match("^Nexora") or g.Name=="ClimaInterface" or g.Name=="OrdemEntradaGui")
 end
 local function style(o)
- if not o:IsA("GuiButton") or not nosso(o) or watched[o] then return end
+ if not nosso(o) or watched[o] then return end
  watched[o]=true
- local c=o:FindFirstChildOfClass("UICorner")
- if not c then c=Instance.new("UICorner");c.Parent=o end
- local function square()
-  if c.CornerRadius.Scale~=0 or c.CornerRadius.Offset>8 then c.CornerRadius=UDim.new(0,8) end
+ if o:IsA("UIStroke") then
+  o.Thickness=1;o.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+ elseif o:IsA("UICorner") then o.CornerRadius=UDim.new(0,5)
+ elseif o:IsA("ScrollingFrame") then o.ScrollBarThickness=3
+ elseif o:IsA("GuiButton") then
+  local c=o:FindFirstChildOfClass("UICorner")
+  if not c then c=Instance.new("UICorner");c.Parent=o end
+  c.CornerRadius=UDim.new(0,5)
+  o.BorderSizePixel=0
+  if o:IsA("TextButton") and o.Text~="" then o.Font=Enum.Font.GothamMedium end
+ elseif o:IsA("TextLabel") then
+  if o.Font==Enum.Font.GothamBold then o.Font=Enum.Font.GothamMedium end
  end
- c.CornerRadius=UDim.new(0,8)
- for _,child in ipairs(o:GetChildren()) do if child:IsA("UIStroke") then child.ApplyStrokeMode=Enum.ApplyStrokeMode.Border end end
- if o:IsA("TextButton") and o.Text~="" then o.Font=Enum.Font.GothamMedium end
- c:GetPropertyChangedSignal("CornerRadius"):Connect(square)
- -- Later UI factories may add another corner; normalize that one too.
- o.ChildAdded:Connect(function(ch)
-  if ch:IsA("UICorner") then
-   ch.CornerRadius=UDim.new(0,8)
-   ch:GetPropertyChangedSignal("CornerRadius"):Connect(function()
-    if ch.CornerRadius.Scale~=0 or ch.CornerRadius.Offset>8 then ch.CornerRadius=UDim.new(0,8) end
-   end)
-  end
- end)
 end
 for _,o in ipairs(pg:GetDescendants()) do style(o) end
 pg.DescendantAdded:Connect(function(o) task.defer(function() if o.Parent then style(o) end end) end)
 local rail={BotaoClima=0,BotaoFic=1,BotaoTkn=2,BotaoCam=3,BotaoIni=4,BotaoMap=5}
 local function refinarRail(o,vp)
  if not rail[o.Name] or not o:IsA("TextButton") then return end
- local compact=vp.X<900 or vp.Y<620
- local side=compact and 38 or 54
+ local compact=UIS.TouchEnabled or vp.X<900 or vp.Y<620
+ local side=compact and 40 or 42
  o.AnchorPoint=Vector2.new(1,0)
  o.Size=UDim2.fromOffset(side,side)
- o.Position=UDim2.new(1,-(compact and 10 or 14),0,(compact and 12 or 18)+rail[o.Name]*(side+10))
+ o.Position=UDim2.new(1,-(compact and 10 or 14),0,(compact and 12 or 18)+rail[o.Name]*(side+6))
  o.TextSize=compact and 11 or 13
- o.Font=Enum.Font.GothamBold
+ o.Font=Enum.Font.GothamMedium
  o.BackgroundColor3=Color3.fromRGB(18,28,48)
- o.BackgroundTransparency=.04
+ o.BackgroundTransparency=.16
  o.TextColor3=Color3.fromRGB(235,242,252)
  local stroke=o:FindFirstChildOfClass("UIStroke")
  if not stroke then stroke=Instance.new("UIStroke");stroke.Parent=o end
  stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
- stroke.Color=Color3.fromRGB(110,170,195);stroke.Thickness=1;stroke.Transparency=.35
+ stroke.Color=Color3.fromRGB(110,170,195);stroke.Thickness=1;stroke.Transparency=.65
 end
 _G.Nexora_FecharBoards=function(exceto)
  local callbacks={tokens={_G.Nexora_TokenBoard,false},camera={_G.Nexora_CamFechar},clima={_G.ClimaFechar},ficha={_G.Ordem_AlternarQuadro,false},inimigos={_G.Nexora_InimigosAbrir,false},mapas={_G.Nexora_MapAbrir,false}}
@@ -87,6 +83,29 @@ _G.Nexora_SobreInterface=function(x,y)
  end
  return false
 end
+local function compactLayout(o,vp)
+ if not o:IsA("GuiObject") or not nosso(o) then return end
+ local mobile=UIS.TouchEnabled==true
+ local root=o.Parent and o.Parent:IsA("ScreenGui")
+ if root and boards[o.Name] and not modals[o.Name] then
+  local scale=o:FindFirstChildOfClass("UIScale")
+  if not scale then scale=Instance.new("UIScale");scale.Parent=o end
+  local w=math.max(1,o.Size.X.Scale*vp.X+o.Size.X.Offset)
+  local h=math.max(1,o.Size.Y.Scale*vp.Y+o.Size.Y.Offset)
+  scale.Scale=math.min(scale.Scale,mobile and .94 or .9,(vp.X-72)/w,(vp.Y-24)/h)
+  if mobile then o.AnchorPoint=Vector2.new(0,0);o.Position=UDim2.fromOffset(8,8) end
+ elseif root and o.Name=="Guide" then
+  o.AnchorPoint=Vector2.new(0,1);o.Position=UDim2.new(0,8,1,-8);o.Size=UDim2.fromOffset(64,32)
+ elseif root and o.Name=="ControlesTokenMobile" then
+  o.AnchorPoint=Vector2.new(0,1);o.Position=UDim2.new(0,8,1,-48)
+ elseif root and o.Name=="ControlePecaTouch" and mobile then
+  o.AnchorPoint=Vector2.new(1,1);o.Position=UDim2.new(1,-8,1,-100)
+ elseif root and o.Name=="MoverCameraTouch" and mobile then
+  o.AnchorPoint=Vector2.new(0,1);o.Position=UDim2.new(0,8,1,-96)
+ elseif root and o.Name=="CamRapida" and mobile then
+  o.AnchorPoint=Vector2.new(0,1);o.Position=UDim2.new(0,80,1,-8)
+ end
+end
 local function intersection(a,b)
  local ap,as=a.AbsolutePosition,a.AbsoluteSize
  local bp,bs=b.AbsolutePosition,b.AbsoluteSize
@@ -95,7 +114,7 @@ end
 Run:BindToRenderStep("NexoraUIComposicao",Enum.RenderPriority.Last.Value+10,function(dt)
  local cam=workspace.CurrentCamera;if not cam then return end
  local vp=cam.ViewportSize
- for _,o in ipairs(pg:GetDescendants()) do if nosso(o) then refinarRail(o,vp) end end
+ for _,o in ipairs(pg:GetDescendants()) do if nosso(o) then refinarRail(o,vp);compactLayout(o,vp) end end
  local active={};local full=false
  for _,o in ipairs(pg:GetDescendants()) do
   if o:IsA("GuiObject") and boards[o.Name] and nosso(o) and visible(o) and o.AbsoluteSize.X>10 and o.AbsoluteSize.Y>10 then
@@ -153,6 +172,7 @@ Run:BindToRenderStep("NexoraUIComposicao",Enum.RenderPriority.Last.Value+10,func
    end
   end
  end
+ for _,o in ipairs(pg:GetDescendants()) do if nosso(o) and not padLayout[o] then compactLayout(o,vp) end end
  for o in pairs(saved) do if not o.Parent then saved[o]=nil end end
 end)
 script.Destroying:Connect(function()

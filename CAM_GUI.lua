@@ -1,4 +1,4 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | CAM_GUI
+-- Nexora V4.3.0 | Plugin PC V1.8 | CAM_GUI
 -- Barra rapida pequena ao lado de Guide; board CAM com Balancar e Zoom.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
@@ -214,7 +214,7 @@ UIS.InputBegan:Connect(function(input,processed)
  if not pointer and processed then return end
  if input.UserInputType==Enum.UserInputType.Keyboard then
   if input.KeyCode==Enum.KeyCode.Escape then if (_G.Nexora_SelecaoColetiva or 0)>0 then return end;if state.modo=="lider" then invoke("seguir",false) else invoke("livre") end;return end
-  if input.KeyCode==Enum.KeyCode.P then if (_G.Nexora_SelecaoColetiva or 0)>0 then return end;roll=0;return end
+  if input.KeyCode==Enum.KeyCode.P then if (_G.Nexora_SelecaoColetiva or 0)>0 or _G.Nexora_PecaSelecionadaPC then return end;roll=0;return end
   keys[input.KeyCode]=true
  elseif input.UserInputType==Enum.UserInputType.MouseButton2 then
   mouseLook=true;UIS.MouseBehavior=Enum.MouseBehavior.LockCurrentPosition;UIS.MouseIconEnabled=false

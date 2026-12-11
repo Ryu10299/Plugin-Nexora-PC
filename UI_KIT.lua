@@ -1,4 +1,4 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | UI_KIT
+-- Nexora V4.3.0 | Plugin PC V1.8 | UI_KIT
 --[[
 TIPO: ModuleScript
 ONDE: ReplicatedStorage
@@ -31,7 +31,7 @@ Kit.COR = {
 	SANGUE   = Color3.fromRGB(200, 40, 60),
 }
 
-Kit.BTN  = Kit.isMobile and 46 or 60
+Kit.BTN  = Kit.isMobile and 40 or 42
 Kit.MARG = Kit.isMobile and 10 or 14
 Kit.TOPO = Kit.isMobile and 12 or 18
 
@@ -69,10 +69,9 @@ function Kit.botaoRedondo(pai, nome, texto, indice, cor)
 		ZIndex = 10,
 		Visible = false,
 	}, pai)
-	Kit.criar("UICorner", { CornerRadius = UDim.new(1, 0) }, b)
-	local st = Kit.criar("UIStroke", { Color = cor or Kit.COR.CIANO, Thickness = 2, Transparency = 0.2 }, b)
-	TweenService:Create(st, TweenInfo.new(1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-		{ Transparency = 0.6 }):Play()
+	Kit.criar("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
+	local st = Kit.criar("UIStroke", { Color = cor or Kit.COR.CIANO, Thickness = 1, Transparency = 0.2 }, b)
+
 	return b, st
 end
 

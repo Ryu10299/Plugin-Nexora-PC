@@ -1,4 +1,4 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | TOKEN_GUI
+-- Nexora V4.3.0 | Plugin PC V1.8 | TOKEN_GUI
 --[[
 TIPO: LocalScript
 ONDE: StarterPlayer > StarterPlayerScripts
@@ -943,7 +943,7 @@ local function souDono(m,movimento)
 end
 
 local function visivel(m)
- if m:GetAttribute("Pista")==true then return true end
+ if m:GetAttribute("Pista")==true then return souMestre or m:GetAttribute("Revelado")==true end
 	if m:GetAttribute("Revelado") == true then return true end
 	if m:GetAttribute("Dono") == player.UserId then return true end
 	return souMestre
@@ -986,6 +986,7 @@ end
 
 -- SpotLight nativo: cone real de iluminacao, sem cilindros/PointLight.
 local function anexarLuz(v)
+ if v.tipo~="img" or v.pista then return end
  local foco=criar("Part",{Name="FocoSpot",Size=Vector3.new(0.1,0.1,0.1),Anchored=true,CanCollide=false,CanTouch=false,CanQuery=false,CastShadow=false,Transparency=1},pastaVisual)
  v.luzPart=foco
  v.luz=criar("SpotLight",{Name="ConeLighting",Face=Enum.NormalId.Front,Angle=180,Range=35,Brightness=2.5,Shadows=true,Color=COR.luz,Enabled=false},foco)
@@ -1415,11 +1416,11 @@ end)
 -- Controles de toque: nunca aparecem num PC apenas por sua janela ser pequena.
 local oldTouch=playerGui:FindFirstChild("NexoraTokenTouchGui");if oldTouch then oldTouch:Destroy() end
 local touchGui=criar("ScreenGui",{Name="NexoraTokenTouchGui",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=500,ZIndexBehavior=Enum.ZIndexBehavior.Sibling},playerGui)
-local touchBar=criar("Frame",{Name="ControlesTokenMobile",AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,12),Size=UDim2.fromOffset(210,44),BackgroundColor3=COR.painel,BorderSizePixel=0,Visible=false,ZIndex=80},touchGui)
+local touchBar=criar("Frame",{Name="ControlesTokenMobile",AnchorPoint=Vector2.new(.5,0),Position=UDim2.new(.5,0,0,12),Size=UDim2.fromOffset(280,44),BackgroundColor3=COR.painel,BorderSizePixel=0,Visible=false,ZIndex=80},touchGui)
 canto(9,touchBar)
 local touchBtns={}
-for i,item in ipairs({{"1","aparencia",1,42},{"2","aparencia",2,42},{"luz","luz",nil,64},{"T","inverter",nil,42}}) do
- local x=({4,50,96,164})[i]
+for i,item in ipairs({{"1","aparencia",1,42},{"2","aparencia",2,42},{"luz","luz",nil,42},{"T","inverter",nil,42},{"Z","deitar",nil,42},{"P","reveal",nil,42}}) do
+ local x=4+(i-1)*46
  local btn=criar("TextButton",{Name="Mobile_"..item[1],Text=item[1],Position=UDim2.fromOffset(x,4),Size=UDim2.fromOffset(item[4],36),BackgroundColor3=COR.card,TextColor3=COR.branco,TextSize=15,Font=Enum.Font.GothamBold,BorderSizePixel=0,ZIndex=81},touchBar);canto(6,btn)
  btn.Activated:Connect(function()
   local m=selecionada
@@ -1434,14 +1435,17 @@ RunService.RenderStepped:Connect(function()
  local selected=m and m.Parent and (lock==nil or lock==player.UserId) and souDono(m)
  touchBar.Visible=mobile and selected and not guideOverlay and not formulario and not _G.Nexora_UIBloqueada or false
  local vp=workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280,720)
- touchBar.AnchorPoint=Vector2.new(.5,1)
- touchBar.Position=UDim2.new(.5,0,1,-12)
+ touchBar.AnchorPoint=Vector2.new(0,1)
+ touchBar.Position=UDim2.new(0,8,1,-48)
  local sc=touchBar:FindFirstChildOfClass("UIScale")
  if not sc then sc=criar("UIScale",{Scale=1},touchBar) end
- sc.Scale=math.min(1,math.max(.1,(vp.X-24)/210))
+ sc.Scale=math.min(1,math.max(.1,(vp.X-24)/280))
  if selected then
-  local image=m:GetAttribute("Tipo")=="img"
-  for _,n in ipairs({"1","2","T"}) do touchBtns[n].Visible=image end
+  local image=m:GetAttribute("Tipo")=="img" and m:GetAttribute("Pista")~=true
+  for _,n in ipairs({"1","2","T","Z","luz"}) do touchBtns[n].Visible=image end
+  touchBtns["P"].Visible=souMestre
+  touchBtns["P"].BackgroundColor3=m:GetAttribute("Revelado")==true and COR.roxo or COR.card
+  touchBtns["Z"].BackgroundColor3=m:GetAttribute("Deitado")==true and COR.roxo or COR.card
   touchBtns["1"].BackgroundColor3=m:GetAttribute("Aparencia")==1 and COR.roxo or COR.card
   touchBtns["2"].BackgroundColor3=m:GetAttribute("Aparencia")==2 and COR.roxo or COR.card
   touchBtns["luz"].BackgroundColor3=m:GetAttribute("Luz")==true and COR.roxo or COR.card
@@ -1504,6 +1508,7 @@ RunService.RenderStepped:Connect(function()
  local blocked=formulario~=nil or guideOverlay~=nil or _G.Nexora_PistaAberta or _G.Nexora_UIBloqueada
  pad.Visible=celularReal() and m~=nil and m:GetAttribute("Travado")~=true and not blocked
  examinarPad.Visible=m~=nil and m:GetAttribute("Pista")==true
+ _G.Nexora_PecaSelecionadaPC=m~=nil
  _G.Nexora_TokenSelecionado=celularReal() and m~=nil
  _G.Nexora_MovendoPeca=arrastando~=nil and arrastando.pad==true
  if blocked and arrastando then terminarArrasto(false) end
@@ -1537,7 +1542,7 @@ local function selectGroupClient(items)
  for _,m in ipairs(items) do
   groupMarks[m]=criar("Highlight",{Name="SelecaoColetiva",Adornee=m,FillTransparency=1,OutlineColor=COR.ciano,OutlineTransparency=0,DepthMode=Enum.HighlightDepthMode.Occluded},pastaVisual)
  end
- log(tostring(#items).." pecas selecionadas. Arraste uma delas; P revela (Mestre).")
+ log(tostring(#items).." pecas selecionadas. Arraste uma delas; P alterna visibilidade (Mestre).")
 end
 local function allInside(m,x1,y1,x2,y2)
  local cam=workspace.CurrentCamera;local v=visuais[m]
@@ -1565,6 +1570,7 @@ local function beginCollective(x,y)
  pecaControl:FireServer("groupBegin")
 end
 local function collectiveInput(input)
+ if marquee and not (UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.RightControl)) then marquee=nil;groupRect.Visible=false end
  if marquee and input.UserInputType==Enum.UserInputType.MouseMovement then
   marquee.x,marquee.y=input.Position.X,input.Position.Y
   local x1,y1=math.min(marquee.x0,marquee.x),math.min(marquee.y0,marquee.y)
@@ -1583,7 +1589,11 @@ local function collectiveInput(input)
 end
 UIS.InputChanged:Connect(collectiveInput)
 UIS.InputEnded:Connect(function(input)
+ if input.KeyCode==Enum.KeyCode.LeftControl or input.KeyCode==Enum.KeyCode.RightControl then
+  if not (UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.RightControl)) then marquee=nil;groupRect.Visible=false end
+ end
  if input.UserInputType~=Enum.UserInputType.MouseButton1 then return end
+ if marquee and not (UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.RightControl)) then marquee=nil;groupRect.Visible=false end
  if marquee then
   local a=marquee;marquee=nil;groupRect.Visible=false
   local x1,y1,x2,y2=math.min(a.x0,a.x),math.min(a.y0,a.y),math.max(a.x0,a.x),math.max(a.y0,a.y)
@@ -1612,10 +1622,19 @@ UIS.InputBegan:Connect(function(input, processado)
   if processado or guideOverlay or formulario or UIS:GetFocusedTextBox() then return end
   if input.KeyCode==Enum.KeyCode.P and souMestre then
    if #groupSelection>0 then pecaControl:FireServer("groupReveal")
-   elseif selecionada and selecionada.Parent then pecaControl:FireServer("reveal",selecionada,true) end
+   elseif selecionada and selecionada.Parent then pecaControl:FireServer("reveal",selecionada) end
    return
   end
   if input.KeyCode==Enum.KeyCode.Escape and #groupSelection>0 then clearGroupClient(true);return end
+  if #groupSelection>0 then
+   local key=input.KeyCode
+   if key==Enum.KeyCode.One or key==Enum.KeyCode.KeypadOne then pecaControl:FireServer("groupAction","aparencia",1)
+   elseif key==Enum.KeyCode.Two or key==Enum.KeyCode.KeypadTwo then pecaControl:FireServer("groupAction","aparencia",2)
+   elseif key==Enum.KeyCode.F then pecaControl:FireServer("groupAction","luz")
+   elseif key==Enum.KeyCode.T then pecaControl:FireServer("groupAction","inverter")
+   elseif key==Enum.KeyCode.Z then pecaControl:FireServer("groupAction","deitar") end
+   return
+  end
   local m=selecionada
   if m and m.Parent and souDono(m) then
    if input.KeyCode==Enum.KeyCode.One or input.KeyCode==Enum.KeyCode.KeypadOne then
@@ -1624,7 +1643,7 @@ UIS.InputBegan:Connect(function(input, processado)
     pecaControl:FireServer("aparencia",m,2)
    elseif input.KeyCode==Enum.KeyCode.T then pecaControl:FireServer("inverter",m)
    elseif input.KeyCode==Enum.KeyCode.R and m:GetAttribute("Tipo")=="obj" then pecaControl:FireServer("rotate",m)
-   elseif input.KeyCode==Enum.KeyCode.Z then pecaControl:FireServer("turn",m)
+   elseif input.KeyCode==Enum.KeyCode.Z and m:GetAttribute("Tipo")=="img" and m:GetAttribute("Pista")~=true then pecaControl:FireServer("deitar",m)
    elseif input.KeyCode==Enum.KeyCode.F then pecaControl:FireServer("luz",m) end
   end
   return
@@ -1643,7 +1662,7 @@ UIS.InputBegan:Connect(function(input, processado)
    if m and table.find(groupSelection,m) then beginCollective(x,y);return end
    clearGroupClient(true)
   end
-  if not m and not selecionada then
+  if not m and not selecionada and (UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.RightControl)) then
    marquee={x0=x,y0=y,x=x,y=y};groupRect.Position=UDim2.fromOffset(x,y);groupRect.Size=UDim2.fromOffset(0,0);groupRect.Visible=true;return
   end
  end
@@ -1781,7 +1800,7 @@ task.spawn(function()
 	end
 end)
 
--- V4.0: 1/2 escolhem aparencia, T inverte, Z gira 180 e F alterna luz.
+-- V4.3: 1/2 escolhem aparencia propria, T inverte, Z deita tokens e F alterna sua luz.
 
 --==============================================================
 -- BOTOES DO BOARD
@@ -2194,7 +2213,8 @@ local function desenhar(m, v)
 			v.hit.Size = tamanhoHit(w, h)
 		end
 
-		local centro = Vector3.new(alvo.X, alvo.Y + (m:GetAttribute("Invertido")==true and -1 or 1)*h / 2, alvo.Z)
+		local deitado=m:GetAttribute("Deitado")==true and m:GetAttribute("Pista")~=true
+  local centro = Vector3.new(alvo.X, alvo.Y + (m:GetAttribute("Invertido")==true and -1 or 1)*(deitado and .14 or h/2), alvo.Z)
   -- Setor frontal de 180 graus centrado no rumo (norte) do token.
   -- Os 180 graus restantes, atras (sul), mostram as costas.
   local olhar=Vector3.new(cam.CFrame.Position.X-centro.X,0,cam.CFrame.Position.Z-centro.Z)
@@ -2219,9 +2239,12 @@ local function desenhar(m, v)
    end)
   end
 		local orientado=cf*CFrame.Angles(0,0,m:GetAttribute("Invertido")==true and math.pi or 0)
+  if deitado then
+   orientado=CFrame.new(centro)*CFrame.Angles(0,yaw,0)*CFrame.Angles(-math.pi/2,0,m:GetAttribute("Invertido")==true and math.pi or 0)
+  end
 		v.img.CFrame = orientado
 		v.hit.CFrame = orientado
-		topoY = m:GetAttribute("Invertido")==true and alvo.Y or alvo.Y+h
+		topoY = m:GetAttribute("Invertido")==true and alvo.Y or alvo.Y+(deitado and .2 or h)
 	end
 
  -- bolinha e nome sao desenhados em todos os clientes a partir do lock do servidor
@@ -2250,7 +2273,7 @@ local function desenhar(m, v)
   end
   v.luzPart.CFrame=foco
  end
- if v.luz then v.luz.Enabled=(m:GetAttribute("Luz")==true) end
+ if v.luz then v.luz.Enabled=(v.tipo=="img" and not v.pista and m:GetAttribute("Luz")==true) end
  if v.disco then v.disco.CFrame=CFrame.new(alvo.X,alvo.Y+(m:GetAttribute("Invertido")==true and -.06 or .06),alvo.Z)*CFrame.Angles(0,0,math.pi/2+(m:GetAttribute("Invertido")==true and math.pi or 0)) end
 
 end
@@ -2370,7 +2393,7 @@ do
   local box=criar("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.new(1,-24,1,-32),BackgroundColor3=COR.fundo,BorderSizePixel=0,ZIndex=111},guideOverlay)
   criar("UISizeConstraint",{MaxSize=Vector2.new(520,560)},box);canto(12,box)
   criar("UIStroke",{Color=COR.ciano,Thickness=1.5},box)
-  criar("TextLabel",{Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-60,0,48),Text="Nexora Tabletop\nGuide • Versao 4.0",TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,TextColor3=COR.ciano,TextSize=17,Font=Enum.Font.GothamBold,ZIndex=112},box)
+  criar("TextLabel",{Position=UDim2.fromOffset(14,8),Size=UDim2.new(1,-60,0,48),Text="Nexora Tabletop\nGuide • Versao 4.3",TextXAlignment=Enum.TextXAlignment.Left,BackgroundTransparency=1,TextColor3=COR.ciano,TextSize=17,Font=Enum.Font.GothamBold,ZIndex=112},box)
   local x=criar("TextButton",{Position=UDim2.new(1,-38,0,10),Size=UDim2.fromOffset(28,28),Text="X",BackgroundColor3=COR.card,TextColor3=COR.branco,ZIndex=112},box)
   x.Activated:Connect(function() guideOverlay:Destroy();guideOverlay=nil end)
   local sc=criar("ScrollingFrame",{Position=UDim2.fromOffset(14,65),Size=UDim2.new(1,-28,1,-79),BackgroundTransparency=1,BorderSizePixel=0,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.fromOffset(0,0),ScrollBarThickness=4,ZIndex=112},box)
@@ -2378,18 +2401,18 @@ do
   local items={
    {"Selecao por area","PC: arraste com o botao esquerdo num espaco vazio, sem selecao. Pecas totalmente dentro do retangulo entram no grupo; arraste uma delas. P revela todas para o Mestre; Esc libera. Tokens, modelos e pistas incluidos."},
    {"Selecionar e mover","PC: clique seleciona, arraste para mover. Celular: toque na peca e arraste o dedo no painel esquerdo. Soltar libera a selecao."},
-   {"1 / 2 — Aparencia","Com um token selecionado, 1 escolhe a primeira aparencia e 2 escolhe a segunda. No celular, botoes no topo."},
+   {"1 / 2 — Aparencia","Com um token selecionado, 1 escolhe a primeira aparencia e 2 escolhe a segunda. No celular/tablet, botoes no canto inferior esquerdo. Cada token usa suas proprias faces."},
    {"T — Inverter","Com token selecionado, inverte, leva o apoio/colisao ao teto e permite arrastar no teto. T novamente retorna ao piso."},
    {"Colisão — Modelos e pistas","Ative Colisão e clique num modelo ou pista para alternar o bloqueio fisico."},
    {"Travar","Ative Travar e clique num modelo ou pista. Nem o Mestre move uma peca travada. Clique novamente no modo para destravar."},
    {"Pistas de imagem","No cadastro: Frente (imagem 1), Tras (imagem 2) OU ID de modelo. Imagens geram uma parte de 0.1 stud; cada face tem sua textura."},
    {"Respirar / Anacronismo","Respirar controla um movimento vertical lento da camera. Anacronismo dura 5 segundos; a nevoa continua opcional durante o ciclo."},
    {"R — Model 3D","Gira apenas um Model 3D selecionado em 90 graus; nao troca aparencias de imagem."},
-   {"Z — Inverter","Gira o rumo 180 graus. No token de imagem, troca frente/costas da aparencia atual."},
-   {"F — Iluminacao","Com a peca selecionada, liga/desliga a luz frontal de 180 graus. Em imagens, a luz segue a camera dentro do setor frontal de 180; atras volta ao rumo."},
+   {"Z — Deitar tokens","Alterna deitado/em pe, individualmente ou para todos os tokens selecionados. Nao afeta modelos/pistas."},
+   {"F — Iluminacao","Somente tokens (nunca modelos/pistas): liga/desliga a luz frontal de 180 graus. Em imagens, a luz segue a camera dentro do setor frontal de 180; atras volta ao rumo."},
    {"ALT + arrastar","Remove o limite de 30 studs por arrasto e permite apontar outro andar. Sem ALT, preserva o andar e acompanha degraus."},
-   {"Camera — Frente e costas","A imagem continua em pe e acompanha a camera. Setor frontal de 180 graus mostra Frente 1/2; os 180 graus atras mostram Costas. 1/2 preservam o lado; Z inverte o rumo."},
-   {"Ctrl","Nao possui mais a funcao antiga de flip/troca por imagem avulsa."},
+   {"Camera — Frente e costas","A imagem continua em pe e acompanha a camera. Setor frontal de 180 graus mostra Frente 1/2; os 180 graus atras mostram Costas. 1/2 preservam o lado; Z alterna a postura."},
+   {"Ctrl + esquerdo — Area","Segure Ctrl e arraste o botao esquerdo no vazio, sem selecao individual. Soltar Ctrl cancela a area. Selecione tokens/modelos/pistas; 1, 2, F, T, Z agem nos tokens; P alterna cada item para o Mestre."},
    {"Adicionar / arrastar card","Cadastre nome e faces. Arraste o card ao mapa para colocar diretamente, sem pedidos ao Mestre. Aceita Terrain, andares e pisos sem colisao."},
    {"Limpar","Exclusivo do Mestre: confirma antes de apagar todos os tokens e Models colocados no mapa. Preserva o catalogo."},
    {"Cam","Mestre: Players OFF/ON, Camera Livre e Seguir Camera. Player: Camera Livre se autorizado. O avatar invisivel acompanha a camera e reaparece no ponto final ao sair."},

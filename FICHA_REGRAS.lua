@@ -1,4 +1,4 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | FICHA_REGRAS
+-- Nexora V4.3.0 | Plugin PC V1.8 | FICHA_REGRAS
 -- TIPO: ModuleScript | ONDE: ReplicatedStorage | NOME: FichaRegras
 -- Regras compartilhadas: atributos, pericias, fotos, combate e historico.
 local R={}

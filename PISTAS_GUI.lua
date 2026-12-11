@@ -1,4 +1,4 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | PISTAS_GUI
+-- Nexora V4.3.0 | Plugin PC V1.8 | PISTAS_GUI
 -- O examinador usa uma copia LOCAL em WorldModel. Nenhuma rotacao e enviada ao servidor.
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
@@ -90,6 +90,7 @@ local function abrir(m)
  if typeof(m)~="Instance" or not m:IsA("Model") or m:GetAttribute("Pista")~=true then return false end
  local placed=workspace:FindFirstChild("OrdemPecas")
  if m.Parent~=placed then return false end
+ if p:GetAttribute("NexoraPapel")~="Mestre" and m:GetAttribute("Revelado")~=true then return false end
  local library=workspace:FindFirstChild("Pistas")
  local source=library and library:FindFirstChild(tostring(m:GetAttribute("TokenName") or ""))
  if not source then warn("[Nexora] Fonte da pista indisponivel.");return false end

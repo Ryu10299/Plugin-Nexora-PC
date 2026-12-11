@@ -1,4 +1,4 @@
--- Nexora V4.2.0 | Plugin PC V1.7 | MAP_SERVIDOR
+-- Nexora V4.3.0 | Plugin PC V1.8 | MAP_SERVIDOR
 -- Map lista places e usa as APIs internas para salvar antes de teleportar o grupo.
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
